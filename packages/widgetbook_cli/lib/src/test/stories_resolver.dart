@@ -1,11 +1,10 @@
-import 'dart:io';
-
 import 'package:analyzer/dart/analysis/features.dart';
 import 'package:analyzer/dart/analysis/utilities.dart';
 import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
+import 'package:file/file.dart';
+import 'package:file/local.dart';
 import 'package:glob/glob.dart';
-import 'package:glob/list_local_fs.dart';
 import 'package:path/path.dart' as p;
 
 import '../analyzer/collectors/component_collector.dart';
@@ -15,10 +14,15 @@ import 'test_exit_codes.dart';
 /// Resolves `--path` values to the names of the components their stories
 /// files declare.
 class StoriesResolver {
-  const StoriesResolver(this.rootPath);
+  const StoriesResolver(
+    this.rootPath, {
+    this.fileSystem = const LocalFileSystem(),
+  });
 
   /// The directory relative paths and globs are resolved against.
   final String rootPath;
+
+  final FileSystem fileSystem;
 
   static const storiesExtension = '.stories.dart';
 
@@ -42,12 +46,13 @@ class StoriesResolver {
     final absolute = p.normalize(p.join(rootPath, path));
 
     final List<String> files;
-    if (File(absolute).existsSync()) {
+    if (fileSystem.file(absolute).existsSync()) {
       // An explicit file is kept as is, so a file that is not a stories file
       // is reported instead of silently matching nothing.
       files = [absolute];
-    } else if (Directory(absolute).existsSync()) {
-      files = Directory(absolute)
+    } else if (fileSystem.directory(absolute).existsSync()) {
+      files = fileSystem
+          .directory(absolute)
           .listSync(recursive: true)
           .whereType<File>()
           .map((file) => file.path)
@@ -55,7 +60,7 @@ class StoriesResolver {
           .toList();
     } else {
       files = Glob(path)
-          .listSync(root: rootPath)
+          .listFileSystemSync(fileSystem, root: rootPath)
           .whereType<File>()
           .map((file) => p.normalize(file.path))
           .where((file) => file.endsWith(storiesExtension))
@@ -75,8 +80,10 @@ class StoriesResolver {
   /// The name of a component is the `name` of the file's `ComponentMeta`, or
   /// the widget of its `Meta` constructor tear-offs, as in the generated code.
   Set<String> componentNames(String file) {
-    final unit = parseFile(
-      path: p.normalize(p.absolute(rootPath, file)),
+    final path = p.normalize(p.absolute(rootPath, file));
+    final unit = parseString(
+      content: fileSystem.file(path).readAsStringSync(),
+      path: path,
       featureSet: FeatureSet.latestLanguageVersion(),
     ).unit;
 

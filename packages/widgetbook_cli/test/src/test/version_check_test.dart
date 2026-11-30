@@ -1,8 +1,7 @@
 @TestOn('vm')
 library;
 
-import 'dart:io';
-
+import 'package:file/memory.dart';
 import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:test/test.dart';
@@ -12,20 +11,17 @@ import 'package:widgetbook_cli/src/test/version_check.dart';
 
 void main() {
   group('checkWidgetbookVersion', () {
-    late Directory root;
+    const root = '/project';
+    late MemoryFileSystem fileSystem;
 
-    setUp(() {
-      root = Directory.systemTemp.createTempSync('wb_version_check');
-    });
-
-    tearDown(() => root.deleteSync(recursive: true));
+    setUp(() => fileSystem = MemoryFileSystem());
 
     void writeLock(
       String dir,
       String? widgetbookVersion, {
       String source = 'hosted',
     }) {
-      File(p.join(dir, 'pubspec.lock'))
+      fileSystem.file(p.join(dir, 'pubspec.lock'))
         ..createSync(recursive: true)
         ..writeAsStringSync('''
 packages:
@@ -45,9 +41,10 @@ sdks:
 
     void check([String? dir]) {
       checkWidgetbookVersion(
-        projectDir: dir ?? root.path,
+        projectDir: dir ?? root,
         flag: '--no-snapshots',
         minVersion: Version.parse('4.0.0-beta.16'),
+        fileSystem: fileSystem,
       );
     }
 
@@ -65,13 +62,13 @@ sdks:
 
     test('passes for the minimum version and newer ones', () {
       for (final version in ['4.0.0-beta.16', '4.0.0-beta.20', '4.0.0']) {
-        writeLock(root.path, version);
+        writeLock(root, version);
         expect(check, returnsNormally, reason: version);
       }
     });
 
     test('throws for an older version', () {
-      writeLock(root.path, '4.0.0-beta.15');
+      writeLock(root, '4.0.0-beta.15');
 
       expect(
         check,
@@ -83,21 +80,20 @@ sdks:
     });
 
     test('reads the lock file of a workspace root', () {
-      writeLock(root.path, '4.0.0-beta.15');
-      final package = Directory(p.join(root.path, 'packages', 'widgetbook'))
-        ..createSync(recursive: true);
+      writeLock(root, '4.0.0-beta.15');
+      final package = p.join(root, 'packages', 'widgetbook');
 
-      expect(() => check(package.path), throwsVersionError('found'));
+      expect(() => check(package), throwsVersionError('found'));
     });
 
     test('skips a path dependency', () {
-      writeLock(root.path, '4.0.0-beta.15', source: 'path');
+      writeLock(root, '4.0.0-beta.15', source: 'path');
 
       expect(check, returnsNormally);
     });
 
     test('throws when widgetbook is not in the lock file', () {
-      writeLock(root.path, null);
+      writeLock(root, null);
 
       expect(check, throwsVersionError('run flutter pub get'));
     });

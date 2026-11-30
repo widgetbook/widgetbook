@@ -1,5 +1,5 @@
-import 'dart:io';
-
+import 'package:file/file.dart';
+import 'package:file/local.dart';
 import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:yaml/yaml.dart';
@@ -22,8 +22,9 @@ void checkWidgetbookVersion({
   required String projectDir,
   required String flag,
   required Version minVersion,
+  FileSystem fileSystem = const LocalFileSystem(),
 }) {
-  final locked = resolveLockedWidgetbook(projectDir);
+  final locked = resolveLockedWidgetbook(projectDir, fileSystem: fileSystem);
   if (locked == null) {
     throw CliException(
       'Could not find the widgetbook version in pubspec.lock; '
@@ -46,11 +47,12 @@ void checkWidgetbookVersion({
 /// The `widgetbook` version and source in the nearest `pubspec.lock` at or
 /// above [projectDir], or `null` if there is none.
 ({Version version, String? source})? resolveLockedWidgetbook(
-  String projectDir,
-) {
+  String projectDir, {
+  FileSystem fileSystem = const LocalFileSystem(),
+}) {
   var dir = p.normalize(p.absolute(projectDir));
   while (true) {
-    final lockFile = File(p.join(dir, 'pubspec.lock'));
+    final lockFile = fileSystem.file(p.join(dir, 'pubspec.lock'));
     if (lockFile.existsSync()) {
       final lock = loadYaml(lockFile.readAsStringSync());
       return switch (lock) {

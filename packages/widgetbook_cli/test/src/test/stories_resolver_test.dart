@@ -1,8 +1,7 @@
 @TestOn('vm')
 library;
 
-import 'dart:io';
-
+import 'package:file/memory.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 import 'package:widgetbook_cli/src/core/cli_exception.dart';
@@ -11,11 +10,12 @@ import 'package:widgetbook_cli/src/test/test_exit_codes.dart';
 
 void main() {
   group('$StoriesResolver', () {
-    late Directory root;
+    const root = '/project';
+    late MemoryFileSystem fileSystem;
     late StoriesResolver resolver;
 
     void write(String path, String content) {
-      File(p.join(root.path, path))
+      fileSystem.file(p.join(root, path))
         ..createSync(recursive: true)
         ..writeAsStringSync(content);
     }
@@ -29,8 +29,8 @@ void main() {
     }
 
     setUp(() {
-      root = Directory.systemTemp.createTempSync('wb_stories_resolver');
-      resolver = StoriesResolver(root.path);
+      fileSystem = MemoryFileSystem();
+      resolver = StoriesResolver(root, fileSystem: fileSystem);
 
       write('lib/counter.stories.dart', 'const meta = Meta(Counter.new);');
       write('lib/counter.stories.g.dart', 'part of "counter.stories.dart";');
@@ -48,8 +48,6 @@ final component = ComponentMeta(name: 'Profile Picture', path: '[x]');
 const meta = Meta(Avatar.new);
 ''');
     });
-
-    tearDown(() => root.deleteSync(recursive: true));
 
     test('resolves a file to its widget', () {
       expect(
@@ -144,7 +142,9 @@ const meta = Meta(CustomCard.new);
     });
 
     test('throws when a folder has no stories file', () {
-      Directory(p.join(root.path, 'lib/empty')).createSync();
+      fileSystem
+          .directory(p.join(root, 'lib/empty'))
+          .createSync(recursive: true);
 
       expect(
         () => resolver.resolve(['lib/empty']),

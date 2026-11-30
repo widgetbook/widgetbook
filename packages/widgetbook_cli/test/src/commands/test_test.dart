@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:file/memory.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
@@ -35,7 +36,8 @@ class FakeProcess extends Fake implements Process {
 
 void main() {
   group('widgetbook test', () {
-    late Directory root;
+    const root = '/project';
+    late MemoryFileSystem fileSystem;
     late MockProcessManager processManager;
 
     /// The exit code and output of each executable, by its first argument.
@@ -44,7 +46,7 @@ void main() {
     late bool buildRunnerRunning;
 
     void write(String path, String content) {
-      File(p.join(root.path, path))
+      fileSystem.file(p.join(root, path))
         ..createSync(recursive: true)
         ..writeAsStringSync(content);
     }
@@ -52,7 +54,7 @@ void main() {
     setUpAll(() => registerFallbackValue(<String>[]));
 
     setUp(() {
-      root = Directory.systemTemp.createTempSync('wb_test_command');
+      fileSystem = MemoryFileSystem();
       write('test/widgetbook_test.dart', '');
       write('lib/counter.stories.dart', 'const meta = Meta(Counter.new);');
       write('lib/avatar.stories.dart', 'const meta = Meta(Avatar.new);');
@@ -79,8 +81,6 @@ packages:
       });
     });
 
-    tearDown(() => root.deleteSync(recursive: true));
-
     /// Runs the command with [args] and returns its exit code.
     Future<int> run(List<String> args) async {
       final command = TestCommand(
@@ -88,10 +88,11 @@ packages:
         logger: MockLogger(),
         processManager: processManager,
         buildRunnerRunning: (packageDir) {
-          expect(packageDir, root.path);
+          expect(packageDir, root);
           return buildRunnerRunning;
         },
-        workingDirectory: root.path,
+        fileSystem: fileSystem,
+        workingDirectory: root,
       );
 
       final results = command.argParser.parse(args);
@@ -104,7 +105,7 @@ packages:
       return verify(
         () => processManager.start(
           captureAny(),
-          workingDirectory: root.path,
+          workingDirectory: root,
           runInShell: any(named: 'runInShell'),
         ),
       ).captured.cast<List<Object>>();
@@ -285,7 +286,7 @@ packages:
     });
 
     test('does not check the version without --no-snapshots', () async {
-      File(p.join(root.path, 'pubspec.lock')).deleteSync();
+      fileSystem.file(p.join(root, 'pubspec.lock')).deleteSync();
 
       expect(await run([]), 0);
     });

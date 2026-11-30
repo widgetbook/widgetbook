@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:args/args.dart';
+import 'package:file/file.dart' show FileSystem;
+import 'package:file/local.dart';
 import 'package:path/path.dart' as p;
 import 'package:process/process.dart';
 
@@ -20,6 +22,7 @@ class TestCommand extends CliCommand<TestArgs> {
     super.logger,
     this.processManager = const LocalProcessManager(),
     this.buildRunnerRunning = isBuildRunnerRunning,
+    this.fileSystem = const LocalFileSystem(),
     String? workingDirectory,
   }) : workingDirectory = workingDirectory ?? Directory.current.path,
        super(
@@ -68,6 +71,8 @@ class TestCommand extends CliCommand<TestArgs> {
   /// Whether a `build_runner` process is running on the given package.
   final bool Function(String packageDir) buildRunnerRunning;
 
+  final FileSystem fileSystem;
+
   /// The directory of the Widgetbook project.
   final String workingDirectory;
 
@@ -79,7 +84,7 @@ class TestCommand extends CliCommand<TestArgs> {
   @override
   FutureOr<TestArgs> parseResults(Context context, ArgResults results) {
     final target = results['target'] as String;
-    if (!File(p.join(workingDirectory, target)).existsSync()) {
+    if (!fileSystem.file(p.join(workingDirectory, target)).existsSync()) {
       throw CliException(
         '$target not found; pass the file that calls testWidgetbook '
         'via --target',
@@ -93,6 +98,7 @@ class TestCommand extends CliCommand<TestArgs> {
 
     final components = StoriesResolver(
       workingDirectory,
+      fileSystem: fileSystem,
     ).resolve(results['path'] as List<String>);
 
     final snapshots = results['snapshots'] as bool;
@@ -101,6 +107,7 @@ class TestCommand extends CliCommand<TestArgs> {
         projectDir: workingDirectory,
         flag: '--no-snapshots',
         minVersion: minSnapshotsDefineVersion,
+        fileSystem: fileSystem,
       );
     }
 
