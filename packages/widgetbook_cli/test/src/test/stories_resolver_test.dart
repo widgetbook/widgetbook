@@ -161,5 +161,64 @@ const meta = Meta(CustomCard.new);
         ),
       );
     });
+
+    test('skips the stories files of a folder that declare no component', () {
+      write('lib/buttons/helpers.stories.dart', 'const padding = 8.0;');
+
+      expect(
+        resolver.resolve(['lib/buttons']),
+        {
+          'lib/buttons/button.stories.dart': {'Button'},
+          'lib/buttons/icon_button.stories.dart': {'IconButton'},
+        },
+      );
+    });
+
+    test('throws when no stories file of a folder declares a component', () {
+      write('lib/helpers/padding.stories.dart', 'const padding = 8.0;');
+
+      expect(
+        () => resolver.resolve(['lib/helpers']),
+        throwsCliException(
+          TestExitCodes.noComponent,
+          'lib/helpers has no .stories.dart file that declares',
+        ),
+      );
+    });
+
+    test('throws when a skipped file is also passed explicitly', () {
+      write('lib/buttons/helpers.stories.dart', 'const padding = 8.0;');
+
+      expect(
+        () => resolver.resolve([
+          'lib/buttons',
+          'lib/buttons/helpers.stories.dart',
+        ]),
+        throwsCliException(TestExitCodes.noComponent, 'declares no Widgetbook'),
+      );
+    });
+
+    test('rejects a Meta without a constructor tear-off', () {
+      write('lib/card.stories.dart', 'const meta = Meta(buildCard);');
+
+      expect(
+        () => resolver.resolve(['lib/card.stories.dart']),
+        throwsCliException(
+          TestExitCodes.noComponent,
+          'The Meta in lib/card.stories.dart has no constructor tear-off',
+        ),
+      );
+    });
+
+    test('throws "not found" for a missing path with invalid glob syntax', () {
+      expect(
+        () => resolver.resolve(['lib/[shared/avatar.stories.dart']),
+        throwsCliException(
+          TestExitCodes.pathNotFound,
+          'lib/[shared/avatar.stories.dart not found, and it is not a valid '
+          'glob',
+        ),
+      );
+    });
   });
 }

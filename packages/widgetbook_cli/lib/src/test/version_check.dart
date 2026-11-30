@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:yaml/yaml.dart';
 
+import '../api/models/versions_metadata.dart';
 import '../core/cli_exception.dart';
 import 'test_exit_codes.dart';
 
@@ -16,7 +17,9 @@ final minSnapshotsDefineVersion = Version.parse('4.0.0-beta.16');
 /// and a newer flag would otherwise be silently ignored.
 ///
 /// The `pubspec.lock` is looked up from [projectDir] upwards, as packages of
-/// a pub workspace share the lock file of the workspace root. A `path`
+/// a pub workspace share the lock file of the workspace root. A lock file that
+/// does not list `widgetbook`, e.g. a stale one of a workspace member, is
+/// passed over. A `path`
 /// dependency is not checked, as its version is not bumped before a release.
 void checkWidgetbookVersion({
   required String projectDir,
@@ -45,7 +48,7 @@ void checkWidgetbookVersion({
 }
 
 /// The `widgetbook` version and source in the nearest `pubspec.lock` at or
-/// above [projectDir], or `null` if there is none.
+/// above [projectDir] that lists `widgetbook`, or `null` if there is none.
 ({Version version, String? source})? resolveLockedWidgetbook(
   String projectDir, {
   FileSystem fileSystem = const LocalFileSystem(),
@@ -55,18 +58,15 @@ void checkWidgetbookVersion({
     final lockFile = fileSystem.file(p.join(dir, 'pubspec.lock'));
     if (lockFile.existsSync()) {
       final lock = loadYaml(lockFile.readAsStringSync());
-      return switch (lock) {
-        {
-          'packages': {
-            'widgetbook': {'version': final String version} && final package,
-          },
-        } =>
-          (
+      if (lock is YamlMap && lock['packages'] is YamlMap) {
+        final version = lock.versionOf('widgetbook');
+        if (version != null) {
+          return (
             version: Version.parse(version),
-            source: package['source'] as String?,
-          ),
-        _ => null,
-      };
+            source: lock.sourceOf('widgetbook'),
+          );
+        }
+      }
     }
 
     final parent = p.dirname(dir);

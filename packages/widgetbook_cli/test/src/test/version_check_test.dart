@@ -86,6 +86,14 @@ sdks:
       expect(() => check(package), throwsVersionError('found'));
     });
 
+    test('passes over a lock file that does not list widgetbook', () {
+      writeLock(root, '4.0.0-beta.15');
+      final package = p.join(root, 'packages', 'catalog');
+      writeLock(package, null);
+
+      expect(() => check(package), throwsVersionError('found 4.0.0-beta.15'));
+    });
+
     test('skips a path dependency', () {
       writeLock(root, '4.0.0-beta.15', source: 'path');
 

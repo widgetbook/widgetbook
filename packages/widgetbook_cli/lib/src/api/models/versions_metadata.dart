@@ -54,4 +54,10 @@ extension LockFileX on YamlMap {
     final package = packages[name] as YamlMap?;
     return package?['version']?.toString();
   }
+
+  /// The source of the package, e.g. `hosted`, `path` or `git`.
+  String? sourceOf(String name) {
+    final package = packages[name] as YamlMap?;
+    return package?['source']?.toString();
+  }
 }

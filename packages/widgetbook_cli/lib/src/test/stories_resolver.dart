@@ -5,6 +5,7 @@ import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:file/file.dart';
 import 'package:file/local.dart';
 import 'package:glob/glob.dart';
+import 'package:mason_logger/mason_logger.dart';
 import 'package:path/path.dart' as p;
 
 import '../analyzer/collectors/component_collector.dart';
@@ -17,6 +18,7 @@ class StoriesResolver {
   const StoriesResolver(
     this.rootPath, {
     this.fileSystem = const LocalFileSystem(),
+    this.logger,
   });
 
   /// The directory relative paths and globs are resolved against.
@@ -24,17 +26,51 @@ class StoriesResolver {
 
   final FileSystem fileSystem;
 
+  /// Warns about the stories files of a folder or glob that are skipped.
+  final Logger? logger;
+
   static const storiesExtension = '.stories.dart';
 
   /// Resolves each of the [paths] (a file, a folder or a glob) to its stories
   /// files, and each file to the names of the components it declares.
+  ///
+  /// A file passed explicitly must declare a component. The files of a folder
+  /// or glob that declare none, e.g. a helper named `*.stories.dart`, are
+  /// skipped with a warning, as long as one of them declares a component.
   Map<String, Set<String>> resolve(Iterable<String> paths) {
-    final files = {
-      for (final path in paths) ...findFiles(path),
-    };
+    final names = <String, Set<String>>{};
+    final skipped = <String>{};
+
+    for (final path in paths) {
+      final files = findFiles(path);
+      for (final file in files) {
+        names[file] ??= componentNames(file);
+      }
+
+      final empty = files.where((file) => names[file]!.isEmpty).toList();
+      if (empty.length == files.length) {
+        final isFile = fileSystem.file(p.join(rootPath, path)).existsSync();
+        throw CliException(
+          isFile
+              ? '$path declares no Widgetbook component '
+                    '(expected a $storiesExtension file with '
+                    'const meta = Meta(...))'
+              : '$path has no $storiesExtension file that declares a '
+                    'Widgetbook component',
+          TestExitCodes.noComponent,
+        );
+      }
+
+      skipped.addAll(empty);
+    }
+
+    for (final file in skipped) {
+      logger?.warn('Skipped $file, as it declares no Widgetbook component.');
+    }
 
     return {
-      for (final file in files) file: componentNames(file),
+      for (final MapEntry(key: file, value: fileNames) in names.entries)
+        if (fileNames.isNotEmpty) file: fileNames,
     };
   }
 
@@ -59,7 +95,17 @@ class StoriesResolver {
           .where((file) => file.endsWith(storiesExtension))
           .toList();
     } else {
-      files = Glob(path)
+      final Glob glob;
+      try {
+        glob = Glob(path);
+      } on FormatException catch (error) {
+        throw CliException(
+          '$path not found, and it is not a valid glob: ${error.message}',
+          TestExitCodes.pathNotFound,
+        );
+      }
+
+      files = glob
           .listFileSystemSync(fileSystem, root: rootPath)
           .whereType<File>()
           .map((file) => p.normalize(file.path))
@@ -75,7 +121,8 @@ class StoriesResolver {
       ..sort();
   }
 
-  /// The names of the components declared in [file], relative to [rootPath].
+  /// The names of the components declared in [file], relative to [rootPath],
+  /// or an empty set if it declares none.
   ///
   /// The name of a component is the `name` of the file's `ComponentMeta`, or
   /// the widget of its `Meta` constructor tear-offs, as in the generated code.
@@ -88,18 +135,24 @@ class StoriesResolver {
     ).unit;
 
     final widgets = ComponentCollector();
-    final componentMeta = _ComponentMetaNameVisitor();
-    unit
-      ..visitChildren(widgets)
-      ..visitChildren(componentMeta);
-
-    if (widgets.data.isEmpty) {
+    try {
+      unit.visitChildren(widgets);
+    } on Exception catch (error) {
+      // The collector throws when a `Meta` has no constructor tear-off, e.g.
+      // `Meta(buildCounter)`, which the generator cannot read either.
+      final message = error.toString().replaceFirst('Exception: ', '');
       throw CliException(
-        '$file declares no Widgetbook component '
-        '(expected a $storiesExtension file with const meta = Meta(...))',
+        'The Meta in $file has no constructor tear-off ($message), '
+        'so its component cannot be resolved. Pass one, e.g. '
+        'Meta(MyWidget.new), or use --filter instead.',
         TestExitCodes.noComponent,
       );
     }
+
+    if (widgets.data.isEmpty) return const {};
+
+    final componentMeta = _ComponentMetaNameVisitor();
+    unit.visitChildren(componentMeta);
 
     if (componentMeta.hasName) {
       final name = componentMeta.name;

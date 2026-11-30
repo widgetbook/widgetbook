@@ -12,14 +12,18 @@ import 'package:test/test.dart';
 import 'package:widgetbook_cli/src/commands/test.dart';
 import 'package:widgetbook_cli/src/core/cli_exception.dart';
 import 'package:widgetbook_cli/src/test/test_exit_codes.dart';
+import 'package:widgetbook_cli/src/utils/executable_manager.dart';
 
 import '../../helper/mocks.dart';
 
 class FakeProcess extends Fake implements Process {
-  FakeProcess({this.exit = 0, String output = ''})
+  FakeProcess({this.exit = 0, String output = '', this.report = const []})
     : stdout = Stream.value(utf8.encode(output));
 
   final int exit;
+
+  /// The events written to the JSON file reporter, if one is passed.
+  final List<Map<String, Object?>> report;
 
   @override
   final Stream<List<int>> stdout;
@@ -77,7 +81,19 @@ packages:
         ),
       ).thenAnswer((invocation) async {
         final command = invocation.positionalArguments.first as List<Object>;
-        return processes[command.first] ?? FakeProcess();
+        final process = processes[command.first] ?? FakeProcess();
+
+        final reporter = command.indexOf('--file-reporter');
+        if (reporter != -1) {
+          final path = (command[reporter + 1] as String).substring(
+            'json:'.length,
+          );
+          fileSystem
+              .file(path)
+              .writeAsStringSync(process.report.map(jsonEncode).join('\n'));
+        }
+
+        return process;
       });
     });
 
@@ -100,15 +116,39 @@ packages:
       return command.runWith(MockContext(), testArgs);
     }
 
-    /// The commands started, in order.
+    /// The commands started, in order, without the JSON file reporter the
+    /// command adds to read the results.
     List<List<Object>> startedCommands() {
-      return verify(
+      final commands = verify(
         () => processManager.start(
           captureAny(),
           workingDirectory: root,
           runInShell: any(named: 'runInShell'),
         ),
       ).captured.cast<List<Object>>();
+
+      final tempDir = fileSystem.systemTempDirectory.path;
+      List<Object> withoutReport(List<Object> command) {
+        final index = command.indexOf('--file-reporter');
+        if (index == -1 ||
+            !'${command[index + 1]}'.startsWith('json:$tempDir')) {
+          return command;
+        }
+
+        return [...command.sublist(0, index), ...command.sublist(index + 2)];
+      }
+
+      return commands.map(withoutReport).toList();
+    }
+
+    /// A `testDone` event of the JSON reporter.
+    Map<String, Object?> testDone({bool skipped = false, bool hidden = false}) {
+      return {
+        'type': 'testDone',
+        'result': 'success',
+        'skipped': skipped,
+        'hidden': hidden,
+      };
     }
 
     Matcher throwsCliException(int exitCode, String message) {
@@ -230,18 +270,82 @@ packages:
 
     test('fails when every matched scenario is skipped', () async {
       processes['flutter'] = FakeProcess(
-        output:
-            '00:01 +0 ~2: Counter Default x\r00:01 +0 ~2: '
-            'All tests skipped.\n',
+        report: [
+          testDone(hidden: true),
+          testDone(skipped: true),
+          testDone(skipped: true),
+        ],
       );
 
       await expectLater(
-        run(['--filter', 'Counter']),
+        run(['--filter', 'Counter', '--', '--reporter', 'json']),
         throwsCliException(
           TestExitCodes.allSkipped,
           'All scenarios of "Counter" are excluded via excludeFromTests',
         ),
       );
+    });
+
+    test('passes when a scenario ran besides the skipped ones', () async {
+      processes['flutter'] = FakeProcess(
+        output: 'All tests skipped.\n',
+        report: [testDone(skipped: true), testDone()],
+      );
+
+      expect(await run(['--filter', 'Counter']), 0);
+    });
+
+    test('reads the results from a temporary JSON file reporter', () async {
+      await run([]);
+
+      final command =
+          verify(
+                () => processManager.start(
+                  captureAny(that: contains('flutter')),
+                  workingDirectory: root,
+                  runInShell: any(named: 'runInShell'),
+                ),
+              ).captured.single
+              as List<Object>;
+      final reporter = command[command.indexOf('--file-reporter') + 1];
+
+      expect(
+        reporter,
+        startsWith('json:${fileSystem.systemTempDirectory.path}'),
+      );
+      expect(fileSystem.systemTempDirectory.listSync(), isEmpty);
+    });
+
+    test('keeps a --file-reporter passed to flutter test', () async {
+      processes['flutter'] = FakeProcess(output: 'All tests skipped.\n');
+
+      expect(
+        await run(['--', '--file-reporter', 'json:out.json']),
+        0,
+      );
+      expect(startedCommands().last, [
+        'flutter',
+        'test',
+        'test/widgetbook_test.dart',
+        '--file-reporter',
+        'json:out.json',
+      ]);
+    });
+
+    test('exits with 130 when build_runner is interrupted', () async {
+      processes['dart'] = FakeProcess(exit: interruptedExitCode);
+
+      expect(await run([]), interruptedExitCode);
+      expect(startedCommands(), hasLength(1));
+    });
+
+    test('exits with 130 when flutter test is interrupted', () async {
+      processes['flutter'] = FakeProcess(
+        exit: interruptedExitCode,
+        report: [testDone(skipped: true)],
+      );
+
+      expect(await run([]), interruptedExitCode);
     });
 
     test('rejects a missing target before running anything', () async {

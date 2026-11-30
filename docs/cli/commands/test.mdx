@@ -47,9 +47,10 @@ The command:
 ## Selecting Scenarios
 
 - Everything matched by any `--path` or `--filter` runs. Without either, the whole catalog runs.
-- Each level of a `--filter` matches a whole name. `*` matches any name at its level.
+- Each level of a `--filter` matches a whole name. `*` matches any name at its level. Spaces around a `/` are ignored.
 - `--path` is resolved to component names by reading the stories files, including a `ComponentMeta(name: ...)` override.
   A folder selects every `*.stories.dart` file below it, and globs are expanded by the CLI, so quoted patterns behave the same on every shell.
+  A file of a folder or glob that declares no `Meta(...)`, e.g. a helper, is skipped with a warning.
 - Test names are `"<Component> <Story> <Scenario>"`, so names that contain spaces can select a few extra scenarios.
   A selection may run more than needed, but never less.
 - Folders are not part of test names, so select a folder with `--path`, not `--filter`.
@@ -66,11 +67,11 @@ The CLI is installed globally while `widgetbook` comes from your project, so the
 | Exit code | Situation                                             |
 | --------- | ----------------------------------------------------- |
 | `0`       | Every selected scenario passed.                       |
-| `65`      | A `--path` file declares no Widgetbook component.     |
+| `65`      | A `--path` file, or every stories file of a `--path` folder or glob, declares no Widgetbook component, or a `Meta` has no constructor tear-off. |
 | `66`      | A `--path` or the `--target` matches no file.         |
 | `69`      | The project's `widgetbook` does not support a flag.   |
 | `70`      | `build_runner` failed, so no scenario ran.            |
-| `75`      | Every selected scenario is excluded via `excludeFromTests`. |
+| `75`      | Every selected scenario is excluded via `excludeFromTests`. Not detected when a `--file-reporter` is passed to `flutter test`, as it replaces the one the CLI reads the results from. |
 | `79`      | The selection matched no scenario, e.g. because the generated code is stale. |
-| `130`     | The run was interrupted (Ctrl-C).                     |
+| `130`     | The run was interrupted (Ctrl-C), during `build_runner` or `flutter test`. |
 | Other     | A scenario failed; the exit code of `flutter test`.   |

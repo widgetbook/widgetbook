@@ -13,6 +13,13 @@ void main() {
       );
     });
 
+    test('ignores spaces around the separators', () {
+      expect(
+        Selection.parse(' Counter / Default ').levels,
+        ['Counter', 'Default'],
+      );
+    });
+
     test('rejects empty levels and more than three levels', () {
       for (final filter in ['', 'Counter/', '/Default', 'A/B/C/D', 'A/ /C']) {
         expect(

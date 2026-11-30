@@ -11,9 +11,12 @@ class Selection {
     : assert(levels.length > 0 && levels.length <= 3, 'Invalid levels');
 
   /// Parses a `--filter` value such as `Counter/Default`.
+  ///
+  /// Spaces around a `/` are ignored, so `Counter / Default` selects the
+  /// same scenarios as `Counter/Default`.
   factory Selection.parse(String filter) {
-    final levels = filter.split('/');
-    if (levels.length > 3 || levels.any((level) => level.trim().isEmpty)) {
+    final levels = filter.split('/').map((level) => level.trim()).toList();
+    if (levels.length > 3 || levels.any((level) => level.isEmpty)) {
       throw CliException(
         'Invalid filter "$filter". '
         'Expected Component, Component/Story or Component/Story/Scenario.',

@@ -1,8 +1,9 @@
 import 'dart:async';
-import 'dart:io';
+import 'dart:convert';
+import 'dart:io' show Directory;
 
 import 'package:args/args.dart';
-import 'package:file/file.dart' show FileSystem;
+import 'package:file/file.dart' show File, FileSystem;
 import 'package:file/local.dart';
 import 'package:path/path.dart' as p;
 import 'package:process/process.dart';
@@ -99,6 +100,7 @@ class TestCommand extends CliCommand<TestArgs> {
     final components = StoriesResolver(
       workingDirectory,
       fileSystem: fileSystem,
+      logger: logger,
     ).resolve(results['path'] as List<String>);
 
     final snapshots = results['snapshots'] as bool;
@@ -142,6 +144,7 @@ class TestCommand extends CliCommand<TestArgs> {
         workingDirectory: workingDirectory,
       );
 
+      if (exitCode == interruptedExitCode) return exitCode;
       if (exitCode != 0) {
         throw CliException(
           'build_runner failed with exit code $exitCode, '
@@ -152,22 +155,39 @@ class TestCommand extends CliCommand<TestArgs> {
     }
 
     final nameRegex = buildNameRegex(args.selections);
-    var allSkipped = false;
 
-    final exitCode = await processManager.stream(
-      'flutter',
-      [
-        'test',
-        args.target,
-        if (nameRegex != null) ...['--name', nameRegex],
-        if (!args.snapshots) '--dart-define=WIDGETBOOK_SNAPSHOTS=false',
-        ...args.flutterArgs,
-      ],
-      workingDirectory: workingDirectory,
-      onLine: (line) {
-        if (_allSkippedPattern.hasMatch(line)) allSkipped = true;
-      },
+    // The results are read from a JSON file reporter, as the console output
+    // depends on the reporter passed after `--`. A `--file-reporter` passed
+    // there replaces this one, so skipped scenarios are not detected then.
+    final hasFileReporter = args.flutterArgs.any(
+      (arg) => arg == '--file-reporter' || arg.startsWith('--file-reporter='),
     );
+    final reportDir = hasFileReporter
+        ? null
+        : fileSystem.systemTempDirectory.createTempSync('widgetbook_test_');
+    final report = reportDir?.childFile('report.json');
+
+    final int exitCode;
+    final bool allSkipped;
+    try {
+      exitCode = await processManager.stream(
+        'flutter',
+        [
+          'test',
+          args.target,
+          if (nameRegex != null) ...['--name', nameRegex],
+          if (!args.snapshots) '--dart-define=WIDGETBOOK_SNAPSHOTS=false',
+          if (report != null) ...['--file-reporter', 'json:${report.path}'],
+          ...args.flutterArgs,
+        ],
+        workingDirectory: workingDirectory,
+      );
+      allSkipped = report != null && _allSkipped(report);
+    } finally {
+      reportDir?.deleteSync(recursive: true);
+    }
+
+    if (exitCode == interruptedExitCode) return exitCode;
 
     final selection = args.descriptions.isEmpty
         ? 'The catalog'
@@ -194,9 +214,31 @@ class TestCommand extends CliCommand<TestArgs> {
     return exitCode;
   }
 
-  /// The summary line of `flutter test` when every test is skipped, for the
-  /// default (compact and expanded) and the github reporters.
-  static final _allSkippedPattern = RegExp(
-    r'All tests skipped\.|\b0 tests passed, \d+ skipped\.',
-  );
+  /// Whether the JSON [report] of `flutter test` has tests and every one of
+  /// them is skipped. Hidden tests, such as the loading of a test file, are
+  /// not counted.
+  static bool _allSkipped(File report) {
+    if (!report.existsSync()) return false;
+
+    var skipped = 0;
+    var ran = 0;
+    for (final line in report.readAsLinesSync()) {
+      final Object? event;
+      try {
+        event = jsonDecode(line);
+      } on FormatException {
+        continue;
+      }
+
+      if (event case {
+        'type': 'testDone',
+        'hidden': false,
+        'skipped': final bool isSkipped,
+      }) {
+        isSkipped ? skipped++ : ran++;
+      }
+    }
+
+    return skipped > 0 && ran == 0;
+  }
 }

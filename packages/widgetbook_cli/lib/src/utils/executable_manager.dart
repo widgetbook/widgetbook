@@ -4,6 +4,9 @@ import 'dart:io';
 
 import 'package:process/process.dart';
 
+/// The exit code of a run interrupted via `SIGINT` (Ctrl-C), as in shells.
+const interruptedExitCode = 130;
+
 extension ExecutableManager on ProcessManager {
   /// Runs `flutter` with the given [args] inside the [workingDirectory].
   /// If [workingDirectory] is `null` the current working directory is used.
@@ -37,8 +40,9 @@ extension ExecutableManager on ProcessManager {
   /// Its output is forwarded to [stdout] and [stderr] as it is written, and
   /// each line of it is passed to [onLine]. A `SIGINT` (Ctrl-C) is forwarded
   /// to it, so the CLI exits with its code instead of leaving it behind.
-  /// As `flutter test` exits with `0` when interrupted, an interrupted run
-  /// returns `130` instead, so it is never mistaken for a passing one.
+  /// An interrupted run returns [interruptedExitCode] whatever the code the
+  /// executable exits with, as `flutter test` exits with `0` when interrupted
+  /// and other executables with codes that read as their own failures.
   Future<int> stream(
     String executable,
     List<String> args, {
@@ -77,7 +81,7 @@ extension ExecutableManager on ProcessManager {
       ]);
 
       final exitCode = await process.exitCode;
-      return interrupted && exitCode == 0 ? 130 : exitCode;
+      return interrupted ? interruptedExitCode : exitCode;
     } finally {
       await sigint.cancel();
     }
