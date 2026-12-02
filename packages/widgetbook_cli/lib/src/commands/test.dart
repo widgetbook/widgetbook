@@ -161,30 +161,31 @@ class TestCommand extends CliCommand<TestArgs> {
     final hasFileReporter = args.flutterArgs.any(
       (arg) => arg == '--file-reporter' || arg.startsWith('--file-reporter='),
     );
-    final reportDir = hasFileReporter
+    final report = hasFileReporter
         ? null
-        : fileSystem.systemTempDirectory.createTempSync('widgetbook_test_');
-    final report = reportDir?.childFile('report.json');
+        : fileSystem.file(
+            p.join(workingDirectory, '.dart_tool', 'widgetbook', 'report.json'),
+          );
 
-    final int exitCode;
-    final bool allSkipped;
-    try {
-      exitCode = await processManager.stream(
-        'flutter',
-        [
-          'test',
-          args.target,
-          if (nameRegex != null) ...['--name', nameRegex],
-          if (!args.snapshots) '--dart-define=WIDGETBOOK_SNAPSHOTS=false',
-          if (report != null) ...['--file-reporter', 'json:${report.path}'],
-          ...args.flutterArgs,
-        ],
-        workingDirectory: workingDirectory,
-      );
-      allSkipped = report != null && _allSkipped(report);
-    } finally {
-      reportDir?.deleteSync(recursive: true);
+    if (report != null) {
+      report.parent.createSync(recursive: true);
+      // A run that fails before writing a report must not read the last one.
+      if (report.existsSync()) report.deleteSync();
     }
+
+    final exitCode = await processManager.stream(
+      'flutter',
+      [
+        'test',
+        args.target,
+        if (nameRegex != null) ...['--name', nameRegex],
+        if (!args.snapshots) '--dart-define=WIDGETBOOK_SNAPSHOTS=false',
+        if (report != null) ...['--file-reporter', 'json:${report.path}'],
+        ...args.flutterArgs,
+      ],
+      workingDirectory: workingDirectory,
+    );
+    final allSkipped = report != null && _allSkipped(report);
 
     final selection = args.descriptions.isEmpty
         ? 'The catalog'
@@ -220,14 +221,7 @@ class TestCommand extends CliCommand<TestArgs> {
     var skipped = 0;
     var ran = 0;
     for (final line in report.readAsLinesSync()) {
-      final Object? event;
-      try {
-        event = jsonDecode(line);
-      } on FormatException {
-        continue;
-      }
-
-      if (event case {
+      if (jsonDecode(line) case {
         'type': 'testDone',
         'hidden': false,
         'skipped': final bool isSkipped,

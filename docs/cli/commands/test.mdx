@@ -50,7 +50,7 @@ The command:
 - Each level of a `--filter` matches a whole name. `*` matches any name at its level. Spaces around a `/` are ignored.
 - `--path` is resolved to component names by reading the stories files, including a `ComponentMeta(name: ...)` override.
   A folder selects every `*.stories.dart` file below it, and globs are expanded by the CLI, so quoted patterns behave the same on every shell.
-  A file of a folder or glob that declares no `Meta(...)`, e.g. a helper, is skipped with a warning.
+  A file of a folder or glob that declares no `Meta(MyWidget.new)`, e.g. a helper, is skipped with a warning.
 - Test names are `"<Component> <Story> <Scenario>"`, so names that contain spaces can select a few extra scenarios.
   A selection may run more than needed, but never less.
 - Folders are not part of test names, so select a folder with `--path`, not `--filter`.
@@ -67,7 +67,7 @@ The CLI is installed globally while `widgetbook` comes from your project, so the
 | Exit code | Situation                                             |
 | --------- | ----------------------------------------------------- |
 | `0`       | Every selected scenario passed.                       |
-| `65`      | A `--path` file, or every stories file of a `--path` folder or glob, declares no Widgetbook component, or a `Meta` has no constructor tear-off. |
+| `65`      | A `--path` file, or every stories file of a `--path` folder or glob, declares no Widgetbook component, i.e. no `Meta` with a constructor tear-off. |
 | `66`      | A `--path` or the `--target` matches no file.         |
 | `69`      | The project's `widgetbook` does not support a flag.   |
 | `70`      | `build_runner` failed, so no scenario ran.            |

@@ -40,6 +40,7 @@ class FakeProcess extends Fake implements Process {
 void main() {
   group('widgetbook test', () {
     const root = '/project';
+    const reportPath = '$root/.dart_tool/widgetbook/report.json';
     late MemoryFileSystem fileSystem;
     late MockProcessManager processManager;
 
@@ -126,11 +127,9 @@ packages:
         ),
       ).captured.cast<List<Object>>();
 
-      final tempDir = fileSystem.systemTempDirectory.path;
       List<Object> withoutReport(List<Object> command) {
         final index = command.indexOf('--file-reporter');
-        if (index == -1 ||
-            !'${command[index + 1]}'.startsWith('json:$tempDir')) {
+        if (index == -1 || command[index + 1] != 'json:$reportPath') {
           return command;
         }
 
@@ -294,7 +293,7 @@ packages:
       expect(await run(['--filter', 'Counter']), 0);
     });
 
-    test('reads the results from a temporary JSON file reporter', () async {
+    test('reads the results from a JSON file reporter', () async {
       await run([]);
 
       final command =
@@ -308,11 +307,7 @@ packages:
               as List<Object>;
       final reporter = command[command.indexOf('--file-reporter') + 1];
 
-      expect(
-        reporter,
-        startsWith('json:${fileSystem.systemTempDirectory.path}'),
-      );
-      expect(fileSystem.systemTempDirectory.listSync(), isEmpty);
+      expect(reporter, 'json:$reportPath');
     });
 
     test('keeps a --file-reporter passed to flutter test', () async {

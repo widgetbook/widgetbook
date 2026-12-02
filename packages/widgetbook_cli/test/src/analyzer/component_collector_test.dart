@@ -42,6 +42,12 @@ const iconMeta = Meta(MyButton.icon);
       expect(components, {'MyButton'});
     });
 
+    test('ignores a Meta without a constructor tear-off', () {
+      final components = collect('const meta = Meta(buildCounter);');
+
+      expect(components, isEmpty);
+    });
+
     test('ignores ComponentMeta and unrelated variables', () {
       final components = collect('''
 const component = ComponentMeta(name: 'Button');

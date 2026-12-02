@@ -54,7 +54,7 @@ class StoriesResolver {
           isFile
               ? '$path declares no Widgetbook component '
                     '(expected a $storiesExtension file with '
-                    'const meta = Meta(...))'
+                    'const meta = Meta(MyWidget.new))'
               : '$path has no $storiesExtension file that declares a '
                     'Widgetbook component',
           TestExitCodes.noComponent,
@@ -135,19 +135,7 @@ class StoriesResolver {
     ).unit;
 
     final widgets = ComponentCollector();
-    try {
-      unit.visitChildren(widgets);
-    } on Exception catch (error) {
-      // The collector throws when a `Meta` has no constructor tear-off, e.g.
-      // `Meta(buildCounter)`, which the generator cannot read either.
-      final message = error.toString().replaceFirst('Exception: ', '');
-      throw CliException(
-        'The Meta in $file has no constructor tear-off ($message), '
-        'so its component cannot be resolved. Pass one, e.g. '
-        'Meta(MyWidget.new), or use --filter instead.',
-        TestExitCodes.noComponent,
-      );
-    }
+    unit.visitChildren(widgets);
 
     if (widgets.data.isEmpty) return const {};
 

@@ -205,7 +205,7 @@ const meta = Meta(CustomCard.new);
         () => resolver.resolve(['lib/card.stories.dart']),
         throwsCliException(
           TestExitCodes.noComponent,
-          'The Meta in lib/card.stories.dart has no constructor tear-off',
+          'lib/card.stories.dart declares no Widgetbook component',
         ),
       );
     });
