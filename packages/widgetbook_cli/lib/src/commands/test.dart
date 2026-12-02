@@ -144,7 +144,6 @@ class TestCommand extends CliCommand<TestArgs> {
         workingDirectory: workingDirectory,
       );
 
-      if (exitCode == interruptedExitCode) return exitCode;
       if (exitCode != 0) {
         throw CliException(
           'build_runner failed with exit code $exitCode, '
@@ -186,8 +185,6 @@ class TestCommand extends CliCommand<TestArgs> {
     } finally {
       reportDir?.deleteSync(recursive: true);
     }
-
-    if (exitCode == interruptedExitCode) return exitCode;
 
     final selection = args.descriptions.isEmpty
         ? 'The catalog'

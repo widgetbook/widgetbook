@@ -12,7 +12,6 @@ import 'package:test/test.dart';
 import 'package:widgetbook_cli/src/commands/test.dart';
 import 'package:widgetbook_cli/src/core/cli_exception.dart';
 import 'package:widgetbook_cli/src/test/test_exit_codes.dart';
-import 'package:widgetbook_cli/src/utils/executable_manager.dart';
 
 import '../../helper/mocks.dart';
 
@@ -330,22 +329,6 @@ packages:
         '--file-reporter',
         'json:out.json',
       ]);
-    });
-
-    test('exits with 130 when build_runner is interrupted', () async {
-      processes['dart'] = FakeProcess(exit: interruptedExitCode);
-
-      expect(await run([]), interruptedExitCode);
-      expect(startedCommands(), hasLength(1));
-    });
-
-    test('exits with 130 when flutter test is interrupted', () async {
-      processes['flutter'] = FakeProcess(
-        exit: interruptedExitCode,
-        report: [testDone(skipped: true)],
-      );
-
-      expect(await run([]), interruptedExitCode);
     });
 
     test('rejects a missing target before running anything', () async {
