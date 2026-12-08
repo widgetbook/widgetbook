@@ -17,13 +17,15 @@ const ComponentNameDocBlock()
 ### DartCommentDocBlock
 
 Displays the Dart documentation comment of the current component's widget.
-Documentation comments are automatically extracted from your source code by the build_runner, and rendered as Markdown the same way `dart doc` renders them.
+Documentation comments are automatically extracted from your source code by the build_runner, and rendered as Markdown, styled after `dart doc`.
 
-References in square brackets are resolved by the build_runner using the analyzer, just like `dart doc` does:
+References in square brackets (e.g. `[MyButton]`, `[MyButton.icon]` or `[the button][MyButton]`) are resolved by the build_runner using the analyzer, like `dart doc` resolves them:
 
-- A reference to a widget that has its own component in the Widgetbook (e.g. `[MyButton]` or `[MyButton.icon]`) links to the docs of that component.
-- A reference to a Flutter or Dart SDK type (e.g. `[TextStyle]` or `[Color]`) links to its API docs on api.flutter.dev.
+- A reference to a widget (or one of its members) that has its own component in the Widgetbook links to the docs of that component, or to its first story if it has no docs.
+- A reference to an element of the Flutter or Dart SDK (e.g. `[TextStyle]`, `[TextStyle.fontSize]` or `[Color]`) links to its API docs on api.flutter.dev, which documents the latest Flutter release.
 - Any other reference is rendered as code.
+
+Some `dart doc` features are not supported: directives such as `{@template}` and `{@macro}` are removed, and inline HTML is shown as text.
 
 **Usage:**
 ```dart
@@ -32,7 +34,8 @@ const DartCommentDocBlock()
 
 ### MarkdownDocBlock
 
-Renders any Markdown text with the same styling as `DartCommentDocBlock`.
+Renders Markdown text with the same styling as `DartCommentDocBlock`.
+References in square brackets can be linked by passing `references`, keyed by their name; other bracketed text is kept as written, unless `unresolvedReferencesAsCode` is `true`.
 
 **Usage:**
 ```dart

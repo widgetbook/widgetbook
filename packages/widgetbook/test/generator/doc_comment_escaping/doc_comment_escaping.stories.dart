@@ -7,10 +7,12 @@ const description =
     'generates a valid docComment for block comments containing triple quotes';
 
 /**
- * Shows a label, e.g. `'''quoted'''`.
+ * Shows a **bold** label, e.g. `'''quoted'''`.
  *
  * ```dart
- * DocCommentEscapingWidget(label: r'C:\path /// $name')
+ * /* inner */
+ * /// not a doc comment marker
+ * DocCommentEscapingWidget(label: r'C:\path $name')
  * ```
  */
 class DocCommentEscapingWidget extends StatelessWidget {

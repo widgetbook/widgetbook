@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:meta/meta.dart';
 
 import 'font_manifest.dart';
 
@@ -15,17 +16,12 @@ Future<void> loadFonts() async {
     (json) async => FontManifest.fromJson(json),
   );
 
-  for (final family in fontManifest.families) {
-    // Fonts of dependencies are registered as `packages/<package>/<family>`,
-    // which is how Widgetbook's own UI references its fonts. Widgetbook's
-    // fonts are also registered without that prefix, so that any font
-    // included here (e.g. Roboto, Material's default) works in snapshots.
-    final names = {
-      family.name,
-      family.name.replaceAll('packages/widgetbook/', ''),
-    };
+  final names = fontFamilyNames(
+    fontManifest.families.map((family) => family.name),
+  );
 
-    for (final name in names) {
+  for (final family in fontManifest.families) {
+    for (final name in names[family.name] ?? {family.name}) {
       final fontLoader = FontLoader(name);
 
       for (final font in family.fonts) {
@@ -35,4 +31,30 @@ Future<void> loadFonts() async {
       await fontLoader.load();
     }
   }
+}
+
+/// The bundled Roboto font of Widgetbook, as registered in the font manifest
+/// of apps that depend on Widgetbook.
+const _widgetbookRoboto = 'packages/widgetbook/Roboto';
+
+/// Returns the names to register each of the [declaredFamilies] (as listed
+/// in the font manifest) under.
+///
+/// Fonts are registered under their declared name, which is also how
+/// Widgetbook's UI references its own fonts (e.g.
+/// `packages/widgetbook/Roboto`). Widgetbook's Roboto is also registered as
+/// `Roboto`, Material's default font, so that Material's default text renders
+/// in snapshots, unless the app declares its own `Roboto`.
+@visibleForTesting
+Map<String, Set<String>> fontFamilyNames(Iterable<String> declaredFamilies) {
+  final declared = declaredFamilies.toSet();
+
+  return {
+    for (final family in declared)
+      family: {
+        family,
+        if (family == _widgetbookRoboto && !declared.contains('Roboto'))
+          'Roboto',
+      },
+  };
 }

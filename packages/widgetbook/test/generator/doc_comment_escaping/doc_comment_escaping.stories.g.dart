@@ -17,7 +17,7 @@ final DocCommentEscapingWidgetComponent =
       name: 'DocCommentEscapingWidget',
       path: '',
       typeId: 'package:_test_pkg/doc_comment_escaping.stories.dart#DocCommentEscapingWidget',
-      docComment: 'Shows a label, e.g. `\'\'\'quoted\'\'\'`.\n\n```dart\nDocCommentEscapingWidget(label: r\'C:\\path /// \$name\')\n```',
+      docComment: 'Shows a **bold** label, e.g. `\'\'\'quoted\'\'\'`.\n\n```dart\n/* inner */\n/// not a doc comment marker\nDocCommentEscapingWidget(label: r\'C:\\path \$name\')\n```',
       stories: [$Default..$generatedName = 'Default'],
     );
 typedef DocCommentEscapingWidgetScenario =

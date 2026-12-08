@@ -52,8 +52,9 @@ Without the `await`, the font is still loading when the snapshot is captured.
 ## Material and Cupertino Fonts
 
 Flutter does not ship the default Material or Cupertino fonts to tests. Widgetbook
-supplies Roboto (and Roboto Mono), so Material's default text renders. To snapshot with a different
-default font, add your own copy to your `pubspec.yaml`.
+supplies Roboto, so Material's default text renders. To snapshot with a different
+default font, add your own copy to your `pubspec.yaml`. A `Roboto` declared in your
+`pubspec.yaml` takes precedence over the one Widgetbook supplies.
 
 ## Text Renders as Black Rectangles in Snapshots
 

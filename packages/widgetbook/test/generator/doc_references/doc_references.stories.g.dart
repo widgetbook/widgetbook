@@ -26,6 +26,19 @@ Styled using a [TextStyle] with a custom [TextStyle.fontSize], padded by
 Unknown references, such as [Missing], are kept as they are, and so are
 references inside code, such as `[NotAReference]`.
 
+Laid out along [Axis.horizontal] (one of [Axis.values]) depending on
+[defaultTargetPlatform], and loaded with an [HttpClient].
+Line with a hard break\
+next line.
+
+References the analyzer does not resolve: [build()], [Text] [Color] and
+a [custom label][DocReferencesBadge].
+
+```dart
+// {@tool snippet} is kept inside code.
+DocReferencesWidget(label: 'x')
+```
+
 See also:
 
  * [DocReferencesBadge.new], which creates the badge.
@@ -52,6 +65,26 @@ See also:
         'Color': DocReference(
           'dart:ui#Color',
           url: 'https://api.flutter.dev/flutter/dart-ui/Color-class.html',
+        ),
+        'Axis.horizontal': DocReference(
+          'package:flutter/src/painting/basic_types.dart#Axis',
+          url: 'https://api.flutter.dev/flutter/painting/Axis.html#horizontal',
+        ),
+        'Axis.values': DocReference(
+          'package:flutter/src/painting/basic_types.dart#Axis',
+          url: 'https://api.flutter.dev/flutter/painting/Axis/values-constant.html',
+        ),
+        'defaultTargetPlatform': DocReference(
+          'package:flutter/src/foundation/platform.dart#defaultTargetPlatform',
+          url: 'https://api.flutter.dev/flutter/foundation/defaultTargetPlatform.html',
+        ),
+        'HttpClient': DocReference('dart:_http#HttpClient'),
+        'build': DocReference(
+          'package:_test_pkg/doc_references.stories.dart#DocReferencesWidget',
+        ),
+        'Text': DocReference(
+          'package:flutter/src/widgets/text.dart#Text',
+          url: 'https://api.flutter.dev/flutter/widgets/Text-class.html',
         ),
         'DocReferencesBadge.new': DocReference(
           'package:_test_pkg/doc_references.stories.dart#DocReferencesBadge',

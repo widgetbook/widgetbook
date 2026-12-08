@@ -1,6 +1,9 @@
 // The unresolved `[Missing]` reference is intentional.
 // ignore_for_file: comment_references
 
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:widgetbook/widgetbook.dart';
 
@@ -21,6 +24,19 @@ const description =
 ///
 /// {@macro some.other.template}
 ///
+/// Laid out along [Axis.horizontal] (one of [Axis.values]) depending on
+/// [defaultTargetPlatform], and loaded with an [HttpClient].
+/// Line with a hard break\
+/// next line.
+///
+/// References the analyzer does not resolve: [build()], [Text] [Color] and
+/// a [custom label][DocReferencesBadge].
+///
+/// ```dart
+/// // {@tool snippet} is kept inside code.
+/// DocReferencesWidget(label: 'x')
+/// ```
+///
 /// See also:
 ///
 ///  * [DocReferencesBadge.new], which creates the badge.
@@ -35,6 +51,9 @@ class DocReferencesWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DocReferencesBadge(label: label);
+
+  /// Not referenced, as [HttpClient] is only imported for the docs.
+  static HttpClient? client;
 }
 
 /// A badge.

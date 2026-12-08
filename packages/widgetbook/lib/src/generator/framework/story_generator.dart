@@ -38,15 +38,22 @@ class StoryGenerator extends Generator {
     final initializers = getTopLevelInitializers(library.element);
     final path = buildStep.inputId.path;
 
+    final docComment = cleanDocComment(
+      widgetType.element.documentationComment,
+    );
     final componentBuilder = ComponentBuilder(
       widgetType,
       storiesVariables,
       path,
       metaVariable?.displayName,
-      docReferences: await resolveDocReferences(
-        widgetType.element,
-        buildStep.resolver,
-      ),
+      docComment: docComment,
+      docReferences: docComment == null
+          ? const {}
+          : await resolveDocReferences(
+              widgetType.element,
+              docComment,
+              buildStep.resolver,
+            ),
     );
 
     final variantBuilders = variants.map((variant) {

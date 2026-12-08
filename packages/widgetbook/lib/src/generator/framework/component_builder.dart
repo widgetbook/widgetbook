@@ -12,6 +12,7 @@ class ComponentBuilder {
     this.stories,
     this.path,
     this.metaVariableName, {
+    this.docComment,
     this.docReferences = const {},
   });
 
@@ -25,8 +26,11 @@ class ComponentBuilder {
   /// then emitted directly.
   final String? metaVariableName;
 
-  /// The resolved references of the [widgetType]'s doc comment, keyed by
-  /// their source text. See [resolveDocReferences].
+  /// The doc comment of the [widgetType], in Markdown. See [cleanDocComment].
+  final String? docComment;
+
+  /// The resolved references of the [docComment], keyed by their normalized
+  /// name. See [resolveDocReferences].
   final Map<String, ResolvedDocReference> docReferences;
 
   /// The component is typed with the args base class instead of a generated
@@ -83,14 +87,13 @@ class ComponentBuilder {
                   metaVariableName,
                 ).property('docsBuilder'),
               'typeId': escapedStringLiteral(elementId(widgetType.element)),
-              if (cleanDocComment(widgetType.element.documentationComment)
-                  case final docComment?)
+              if (docComment case final docComment?)
                 'docComment': docStringLiteral(docComment),
-              if (docReferences.isNotEmpty)
+              if (docComment != null && docReferences.isNotEmpty)
                 'docReferences': literalConstMap({
                   for (final MapEntry(:key, :value) in docReferences.entries)
                     escapedStringLiteral(key): refer('DocReference').call(
-                      [escapedStringLiteral(value.id)],
+                      [escapedStringLiteral(value.typeId)],
                       {
                         if (value.url case final url?)
                           'url': escapedStringLiteral(url),

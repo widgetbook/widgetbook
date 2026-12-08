@@ -8,9 +8,9 @@ import 'docs.dart';
 /// [Component]'s widget.
 ///
 /// Documentation comments are extracted from the source code when running the
-/// build_runner, and are rendered as Markdown, like dartdoc does. References
-/// to other widgets (e.g. `[MyButton]`) link to their components in the
-/// Widgetbook. See [MarkdownDocBlock] for more details.
+/// build_runner, and are rendered as Markdown, styled after dartdoc.
+/// References to other widgets (e.g. `[MyButton]`) link to their components
+/// in the Widgetbook. See [MarkdownDocBlock] for more details.
 class DartCommentDocBlock extends DocBlock {
   const DartCommentDocBlock({super.key});
 
@@ -27,6 +27,8 @@ class DartCommentDocBlock extends DocBlock {
     return MarkdownDocBlock(
       docComment,
       references: component.docReferences,
+      // Like dartdoc, which renders references it cannot resolve as code.
+      unresolvedReferencesAsCode: true,
     );
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:markdown/markdown.dart' as md;
 import 'package:material_ui/material_ui.dart';
@@ -5,36 +7,50 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../framework/component.dart';
 import '../state/state.dart';
+import 'doc_markdown.dart';
 import 'docs.dart';
 
-/// A [DocBlock] that renders [data] as Markdown, the same way dartdoc renders
-/// doc comments.
+/// A [DocBlock] that renders [data] as Markdown, styled after dartdoc.
 ///
-/// References in square brackets (e.g. `[Foo]` or `[Foo.bar]`) are looked up
-/// in [references]:
+/// References in square brackets (e.g. `[Foo]`, `[Foo.bar]` or
+/// `[text][Foo]`) are looked up in [references]:
 ///
 /// * If the referenced type has a [Component] in the Widgetbook, the
-///   reference links to the docs of that component.
-/// * Otherwise, if the reference has a [DocReference.url] (e.g. for types of
-///   the Flutter SDK), the reference links to its API docs.
-/// * Otherwise, the reference is rendered as code, like dartdoc renders
-///   references it cannot resolve.
+///   reference links to the docs of that component (or to its first story,
+///   if it has no docs).
+/// * Otherwise, if the reference has a [DocReference.url] (e.g. for elements
+///   of the Flutter SDK), the reference links to its API docs.
+/// * Otherwise, the reference is rendered as code.
+///
+/// References that are not in [references] are kept as they are written,
+/// unless [unresolvedReferencesAsCode] is `true`, in which case they are
+/// rendered as code, like dartdoc renders references it cannot resolve.
 class MarkdownDocBlock extends DocBlock {
   const MarkdownDocBlock(
     this.data, {
     super.key,
     this.references = const {},
+    this.unresolvedReferencesAsCode = false,
   });
 
   /// The Markdown content to render.
   final String data;
 
-  /// The resolved references in [data], keyed by their source text.
+  /// The resolved references in [data], keyed by their name (e.g. `Foo` for
+  /// `[Foo]`, `[Foo()]` or `[text][Foo]`).
   final Map<String, DocReference> references;
+
+  /// Whether references that are not in [references] (e.g. `[Foo]`) are
+  /// rendered as code, instead of as they are written.
+  final bool unresolvedReferencesAsCode;
 
   @override
   Widget build(BuildContext context) {
-    return _MarkdownView(data: data, references: references);
+    return _MarkdownView(
+      data: data,
+      references: references,
+      unresolvedReferencesAsCode: unresolvedReferencesAsCode,
+    );
   }
 }
 
@@ -42,58 +58,130 @@ class MarkdownDocBlock extends DocBlock {
 /// holding the normalized reference name.
 const _referenceAttribute = 'data-reference';
 
-/// Matches references to Dart elements, e.g. `Foo`, `Foo.bar` or `foo`.
-final _referenceRegExp = RegExp(r'^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$');
+/// The URL schemes that links are allowed to open.
+const _launchableSchemes = {'http', 'https', 'mailto'};
 
-/// Normalizes a reference [name] the way dartdoc does, by removing the
-/// deprecated `new` prefix and the optional `()` suffix.
-String _normalizeReference(String name) {
-  var result = name.trim();
-  if (result.startsWith('new ')) result = result.substring(4).trim();
-  if (result.endsWith('()')) result = result.substring(0, result.length - 2);
-  return result;
-}
+/// The inline elements, which are rendered as text spans. All other
+/// elements are rendered as blocks.
+const _inlineTags = {'a', 'br', 'code', 'del', 'em', 'img', 'span', 'strong'};
 
-/// Parses [data] into Markdown nodes, turning `[Foo]` references into
-/// reference elements.
-List<md.Node> _parse(String data) {
-  final document = md.Document(
-    extensionSet: md.ExtensionSet.gitHubFlavored,
-    encodeHtml: false,
-    linkResolver: (name, [_]) {
-      final reference = _normalizeReference(name);
-      if (!_referenceRegExp.hasMatch(reference)) return null;
+/// Matches the start of a raw HTML block, which the Markdown parser keeps as
+/// text.
+final _htmlBlockRegExp = RegExp(r'^\s*<[!/?a-zA-Z]');
 
-      return md.Element('a', [md.Element.text('code', reference)])
-        ..attributes[_referenceAttribute] = reference;
-    },
+/// Matches HTML comments and tags.
+final _htmlRegExp = RegExp(r'<!--.*?-->|<[^>]*>', dotAll: true);
+
+/// Parses [data] into Markdown nodes, turning dartdoc references into links
+/// or code.
+List<md.Node> _parse(
+  String data,
+  Map<String, DocReference> references, {
+  required bool unresolvedReferencesAsCode,
+}) {
+  final linker = _ReferenceLinker(
+    references,
+    unresolvedReferencesAsCode: unresolvedReferencesAsCode,
   );
 
-  return document.parse(data);
+  return linker.transform(parseDocMarkdown(data));
+}
+
+/// Turns dartdoc references in Markdown text into links or code.
+class _ReferenceLinker {
+  _ReferenceLinker(
+    this.references, {
+    required this.unresolvedReferencesAsCode,
+  });
+
+  final Map<String, DocReference> references;
+  final bool unresolvedReferencesAsCode;
+
+  List<md.Node> transform(List<md.Node> nodes) {
+    return [
+      for (final node in mergeTextNodes(nodes))
+        ...switch (node) {
+          md.Text(:final text) => _splitText(text),
+          md.Element(:final tag, :final children?)
+              when tag != 'a' && tag != 'code' && tag != 'pre' =>
+            [
+              md.Element(tag, transform(children))
+                ..attributes.addAll(node.attributes),
+            ],
+          _ => [node],
+        },
+    ];
+  }
+
+  List<md.Node> _splitText(String text) {
+    return [
+      for (final part in splitReferences(text))
+        ...switch (part) {
+          DocText(:final text) => [md.Text(text)],
+          DocReferenceText(:final name, :final label, :final source) =>
+            _reference(name, label, source),
+        },
+    ];
+  }
+
+  List<md.Node> _reference(String name, String? label, String source) {
+    if (references.containsKey(name)) {
+      return [
+        md.Element('a', [
+          if (label == null) md.Element.text('code', name) else md.Text(label),
+        ])..attributes[_referenceAttribute] = name,
+      ];
+    }
+
+    // An unresolved full reference (e.g. `matrix[row][col]`) is read as two
+    // shortcut references.
+    if (label != null) {
+      return [
+        ..._splitText('[$label]'),
+        ..._reference(name, null, '[$name]'),
+      ];
+    }
+
+    if (!unresolvedReferencesAsCode) return [md.Text(source)];
+    return [md.Element.text('code', name)];
+  }
 }
 
 class _MarkdownView extends StatefulWidget {
   const _MarkdownView({
     required this.data,
     required this.references,
+    required this.unresolvedReferencesAsCode,
   });
 
   final String data;
   final Map<String, DocReference> references;
+  final bool unresolvedReferencesAsCode;
 
   @override
   State<_MarkdownView> createState() => _MarkdownViewState();
 }
 
 class _MarkdownViewState extends State<_MarkdownView> {
-  late List<md.Node> _nodes = _parse(widget.data);
+  late List<md.Node> _nodes = _parseWidget();
   final _recognizers = <TapGestureRecognizer>[];
+
+  List<md.Node> _parseWidget() {
+    return _parse(
+      widget.data,
+      widget.references,
+      unresolvedReferencesAsCode: widget.unresolvedReferencesAsCode,
+    );
+  }
 
   @override
   void didUpdateWidget(_MarkdownView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.data != widget.data) {
-      _nodes = _parse(widget.data);
+    if (oldWidget.data != widget.data ||
+        oldWidget.references != widget.references ||
+        oldWidget.unresolvedReferencesAsCode !=
+            widget.unresolvedReferencesAsCode) {
+      _nodes = _parseWidget();
     }
   }
 
@@ -132,31 +220,42 @@ class _MarkdownViewState extends State<_MarkdownView> {
   VoidCallback? _resolveLink(BuildContext context, md.Element element) {
     final referenceName = element.attributes[_referenceAttribute];
     if (referenceName == null) {
-      final uri = Uri.tryParse(element.attributes['href'] ?? '');
-      if (uri == null || !uri.hasScheme) return null;
-      return () => launchUrl(uri);
+      return _launchCallback(element.attributes['href']);
     }
 
     final reference = widget.references[referenceName];
     if (reference == null) return null;
 
     final state = WidgetbookState.maybeOf(context);
-    final component = state?.config.components
-        .where((component) => component.typeId == reference.id)
-        .firstOrNull;
+    // References to the current component (e.g. to its own fields) would
+    // navigate to the page that is already shown.
+    final isCurrentComponent = state?.component?.typeId == reference.typeId;
 
-    if (state != null && component != null) {
-      // References to the current component (e.g. to its own fields) would
-      // navigate to the page that is already shown.
-      if (identical(component, state.component)) return null;
-
-      final path = _componentPath(state, component);
+    if (state != null && !isCurrentComponent) {
+      final component = state.config.components
+          .where((component) => component.typeId == reference.typeId)
+          .firstOrNull;
+      final path = component == null ? null : _componentPath(state, component);
       if (path != null) return () => state.updatePath(path);
     }
 
-    final url = reference.url;
-    if (url == null) return null;
-    return () => launchUrl(Uri.parse(url));
+    return _launchCallback(reference.url);
+  }
+
+  /// Returns a callback that opens [url], or `null` if [url] is not a valid
+  /// URL with one of the [_launchableSchemes].
+  VoidCallback? _launchCallback(String? url) {
+    final uri = Uri.tryParse(url ?? '');
+    if (uri == null || !_launchableSchemes.contains(uri.scheme)) return null;
+
+    return () => unawaited(
+      launchUrl(uri).then<void>(
+        (_) {},
+        onError: (Object error) {
+          debugPrint('Could not open $uri: $error');
+        },
+      ),
+    );
   }
 
   /// The path of the [component]'s docs, or of its first story if the
@@ -180,34 +279,20 @@ class _MarkdownBuilder {
 
   final ThemeData theme;
   final VoidCallback? Function(md.Element element) onLinkTap;
-  final GestureRecognizer Function(VoidCallback onTap) createRecognizer;
+  final TapGestureRecognizer Function(VoidCallback onTap) createRecognizer;
 
   static const _blockSpacing = 12.0;
 
-  static const _blockTags = {
-    'blockquote',
-    'h1',
-    'h2',
-    'h3',
-    'h4',
-    'h5',
-    'h6',
-    'hr',
-    'li',
-    'ol',
-    'p',
-    'pre',
-    'table',
-    'ul',
-  };
-
   TextStyle get _bodyStyle => theme.textTheme.bodyMedium ?? const TextStyle();
 
-  TextStyle get _codeStyle => TextStyle(
-    // The Roboto Mono font bundled with Widgetbook, see `Themes`.
-    fontFamily: 'packages/widgetbook/RobotoMono',
-    fontSize: (_bodyStyle.fontSize ?? 14) * 0.9,
-  );
+  /// The style for code within text of the given [style].
+  TextStyle _codeStyle(TextStyle style) {
+    return style.copyWith(
+      // The Roboto Mono font bundled with Widgetbook, see `Themes`.
+      fontFamily: 'packages/widgetbook/RobotoMono',
+      fontSize: (style.fontSize ?? 14) * 0.9,
+    );
+  }
 
   Color get _codeBackground =>
       theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.5);
@@ -240,9 +325,15 @@ class _MarkdownBuilder {
     }
 
     for (final node in nodes) {
-      if (node is md.Element && _blockTags.contains(node.tag)) {
+      if (node is md.Element && !_inlineTags.contains(node.tag)) {
         flushInlines();
         blocks.add(_buildBlock(node));
+      } else if (node is md.Text && _htmlBlockRegExp.hasMatch(node.text)) {
+        // Raw HTML blocks are rendered as their text, without tags and
+        // comments.
+        flushInlines();
+        final text = node.text.replaceAll(_htmlRegExp, '').trim();
+        if (text.isNotEmpty) blocks.add(Text(text, style: _bodyStyle));
       } else {
         inlines.add(node);
       }
@@ -254,28 +345,30 @@ class _MarkdownBuilder {
 
   Widget _buildBlock(md.Element element) {
     final textTheme = theme.textTheme;
+    final children = element.children ?? const <md.Node>[];
 
     return switch (element.tag) {
-      'h1' => _buildHeading(element, textTheme.titleLarge),
-      'h2' => _buildHeading(element, textTheme.titleMedium),
+      'p' => _buildText(children, _bodyStyle),
+      'h1' => _buildHeading(children, textTheme.titleLarge),
+      'h2' => _buildHeading(children, textTheme.titleMedium),
       'h3' || 'h4' || 'h5' || 'h6' => _buildHeading(
-        element,
+        children,
         textTheme.titleSmall,
       ),
       'ul' || 'ol' => _buildList(element),
       'pre' => _buildCodeBlock(element),
-      'blockquote' => _buildBlockquote(element),
+      'blockquote' => _buildBlockquote(children),
       'hr' => const Divider(height: 1),
       'table' => _buildTable(element),
-      _ => _buildText(element.children ?? const [], _bodyStyle),
+      _ => buildColumn(children),
     };
   }
 
-  Widget _buildHeading(md.Element element, TextStyle? style) {
+  Widget _buildHeading(List<md.Node> children, TextStyle? style) {
     return Padding(
       padding: const EdgeInsets.only(top: _blockSpacing / 2),
       child: _buildText(
-        element.children ?? const [],
+        children,
         style ?? _bodyStyle.copyWith(fontWeight: FontWeight.bold),
       ),
     );
@@ -299,11 +392,14 @@ class _MarkdownBuilder {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  width: 24,
-                  child: Text(
-                    ordered ? '${start + index}.' : '•',
-                    style: _bodyStyle,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 24),
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: Text(
+                      ordered ? '${start + index}.' : '•',
+                      style: _bodyStyle,
+                    ),
                   ),
                 ),
                 Expanded(
@@ -329,13 +425,13 @@ class _MarkdownBuilder {
         padding: const EdgeInsets.all(12),
         child: Text(
           code,
-          style: _bodyStyle.merge(_codeStyle).copyWith(height: 1.5),
+          style: _codeStyle(_bodyStyle).copyWith(height: 1.5),
         ),
       ),
     );
   }
 
-  Widget _buildBlockquote(md.Element element) {
+  Widget _buildBlockquote(List<md.Node> children) {
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(
@@ -347,7 +443,7 @@ class _MarkdownBuilder {
       ),
       child: Padding(
         padding: const EdgeInsets.only(left: 12),
-        child: buildColumn(element.children ?? const []),
+        child: buildColumn(children),
       ),
     );
   }
@@ -369,43 +465,57 @@ class _MarkdownBuilder {
         .map((row) => row.children?.length ?? 0)
         .reduce((a, b) => a > b ? a : b);
 
-    return Table(
-      defaultColumnWidth: const IntrinsicColumnWidth(),
-      border: TableBorder.all(color: theme.colorScheme.outlineVariant),
-      children: [
-        for (final row in rows)
-          TableRow(
-            children: [
-              for (var index = 0; index < columns; index++)
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: switch (row.children?.elementAtOrNull(index)) {
-                    final md.Element cell => _buildText(
-                      cell.children ?? const [],
-                      cell.tag == 'th'
-                          ? _bodyStyle.copyWith(fontWeight: FontWeight.bold)
-                          : _bodyStyle,
-                    ),
-                    _ => const SizedBox.shrink(),
-                  },
-                ),
-            ],
-          ),
-      ],
+    // Wide tables scroll horizontally instead of overflowing.
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Table(
+        defaultColumnWidth: const IntrinsicColumnWidth(),
+        border: TableBorder.all(color: theme.colorScheme.outlineVariant),
+        children: [
+          for (final row in rows)
+            TableRow(
+              children: [
+                for (var index = 0; index < columns; index++)
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: switch (row.children?.elementAtOrNull(index)) {
+                      final md.Element cell => _buildText(
+                        cell.children ?? const [],
+                        cell.tag == 'th'
+                            ? _bodyStyle.copyWith(fontWeight: FontWeight.bold)
+                            : _bodyStyle,
+                        textAlign: switch (cell.attributes['align']) {
+                          'center' => TextAlign.center,
+                          'right' => TextAlign.right,
+                          _ => TextAlign.left,
+                        },
+                      ),
+                      _ => const SizedBox.shrink(),
+                    },
+                  ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 
-  Widget _buildText(List<md.Node> nodes, TextStyle style) {
+  Widget _buildText(
+    List<md.Node> nodes,
+    TextStyle style, {
+    TextAlign textAlign = TextAlign.start,
+  }) {
     return Text.rich(
       TextSpan(children: _buildInlines(nodes, style, null)),
       style: style,
+      textAlign: textAlign,
     );
   }
 
   List<InlineSpan> _buildInlines(
     List<md.Node> nodes,
     TextStyle style,
-    GestureRecognizer? recognizer,
+    TapGestureRecognizer? recognizer,
   ) {
     return [
       for (final node in nodes) ..._buildInline(node, style, recognizer),
@@ -415,7 +525,7 @@ class _MarkdownBuilder {
   List<InlineSpan> _buildInline(
     md.Node node,
     TextStyle style,
-    GestureRecognizer? recognizer,
+    TapGestureRecognizer? recognizer,
   ) {
     final cursor = recognizer == null
         ? MouseCursor.defer
@@ -460,9 +570,9 @@ class _MarkdownBuilder {
         return [
           TextSpan(
             text: node.textContent,
-            style: style
-                .merge(_codeStyle)
-                .copyWith(backgroundColor: _codeBackground),
+            style: _codeStyle(
+              style,
+            ).copyWith(backgroundColor: _codeBackground),
             recognizer: recognizer,
             mouseCursor: cursor,
           ),
@@ -470,9 +580,7 @@ class _MarkdownBuilder {
       case 'br':
         return const [TextSpan(text: '\n')];
       case 'img':
-        return [
-          TextSpan(text: node.attributes['alt'] ?? '', style: style),
-        ];
+        return [_buildImage(node, style, recognizer)];
       case 'a':
         final onTap = onLinkTap(node);
         if (onTap == null) {
@@ -487,5 +595,38 @@ class _MarkdownBuilder {
       default:
         return _buildInlines(children, style, recognizer);
     }
+  }
+
+  InlineSpan _buildImage(
+    md.Element element,
+    TextStyle style,
+    TapGestureRecognizer? recognizer,
+  ) {
+    final alt = element.attributes['alt'] ?? '';
+    final uri = Uri.tryParse(element.attributes['src'] ?? '');
+
+    if (uri == null || !const {'http', 'https'}.contains(uri.scheme)) {
+      return TextSpan(
+        text: alt,
+        style: style,
+        recognizer: recognizer,
+      );
+    }
+
+    Widget image = Image.network(
+      uri.toString(),
+      semanticLabel: alt,
+      errorBuilder: (context, error, stackTrace) => Text(alt, style: style),
+    );
+
+    final onTap = recognizer?.onTap;
+    if (onTap != null) {
+      image = MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(onTap: onTap, child: image),
+      );
+    }
+
+    return WidgetSpan(child: image);
   }
 }
