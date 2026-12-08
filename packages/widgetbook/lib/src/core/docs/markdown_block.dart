@@ -65,13 +65,6 @@ const _launchableSchemes = {'http', 'https', 'mailto'};
 /// elements are rendered as blocks.
 const _inlineTags = {'a', 'br', 'code', 'del', 'em', 'img', 'span', 'strong'};
 
-/// Matches the start of a raw HTML block, which the Markdown parser keeps as
-/// text.
-final _htmlBlockRegExp = RegExp(r'^\s*<[!/?a-zA-Z]');
-
-/// Matches HTML comments and tags.
-final _htmlRegExp = RegExp(r'<!--.*?-->|<[^>]*>', dotAll: true);
-
 /// Parses [data] into Markdown nodes, turning dartdoc references into links
 /// or code.
 List<md.Node> _parse(
@@ -87,7 +80,8 @@ List<md.Node> _parse(
   return linker.transform(parseDocMarkdown(data));
 }
 
-/// Turns dartdoc references in Markdown text into links or code.
+/// Turns the dartdoc references parsed by [parseDocMarkdown] into links or
+/// code.
 class _ReferenceLinker {
   _ReferenceLinker(
     this.references, {
@@ -99,11 +93,11 @@ class _ReferenceLinker {
 
   List<md.Node> transform(List<md.Node> nodes) {
     return [
-      for (final node in mergeTextNodes(nodes))
+      for (final node in nodes)
         ...switch (node) {
-          md.Text(:final text) => _splitText(text),
+          md.Element(tag: docReferenceTag) => _reference(node),
           md.Element(:final tag, :final children?)
-              when tag != 'a' && tag != 'code' && tag != 'pre' =>
+              when tag != 'code' && tag != 'pre' =>
             [
               md.Element(tag, transform(children))
                 ..attributes.addAll(node.attributes),
@@ -113,37 +107,40 @@ class _ReferenceLinker {
     ];
   }
 
-  List<md.Node> _splitText(String text) {
-    return [
-      for (final part in splitReferences(text))
-        ...switch (part) {
-          DocText(:final text) => [md.Text(text)],
-          DocReferenceText(:final name, :final label, :final source) =>
-            _reference(name, label, source),
-        },
-    ];
-  }
+  List<md.Node> _reference(md.Element element) {
+    final name = element.attributes[referenceNameAttribute]!;
+    final source = element.attributes[referenceSourceAttribute]!;
+    final children = transform(element.children ?? const []);
 
-  List<md.Node> _reference(String name, String? label, String source) {
     if (references.containsKey(name)) {
       return [
-        md.Element('a', [
-          if (label == null) md.Element.text('code', name) else md.Text(label),
-        ])..attributes[_referenceAttribute] = name,
-      ];
-    }
-
-    // An unresolved full reference (e.g. `matrix[row][col]`) is read as two
-    // shortcut references.
-    if (label != null) {
-      return [
-        ..._splitText('[$label]'),
-        ..._reference(name, null, '[$name]'),
+        md.Element(
+          'a',
+          children.isEmpty ? [md.Element.text('code', name)] : children,
+        )..attributes[_referenceAttribute] = name,
       ];
     }
 
     if (!unresolvedReferencesAsCode) return [md.Text(source)];
-    return [md.Element.text('code', name)];
+    if (children.isEmpty) return [md.Element.text('code', name)];
+
+    // An unresolved full reference (e.g. `matrix[row][col]`) is read as two
+    // shortcut references.
+    final label = element.attributes[referenceLabelAttribute];
+    return [
+      if (label != null)
+        ..._reference(
+          md.Element(docReferenceTag, [])
+            ..attributes[referenceNameAttribute] = label
+            ..attributes[referenceSourceAttribute] = '[$label]',
+        )
+      else ...[
+        md.Text('['),
+        ...children,
+        md.Text(']'),
+      ],
+      md.Element.text('code', name),
+    ];
   }
 }
 
@@ -165,6 +162,12 @@ class _MarkdownView extends StatefulWidget {
 class _MarkdownViewState extends State<_MarkdownView> {
   late List<md.Node> _nodes = _parseWidget();
   final _recognizers = <TapGestureRecognizer>[];
+
+  /// The built widget and the inputs it was built from. It is only rebuilt
+  /// when they change, as rebuilding disposes the gesture recognizers of the
+  /// links, which would drop a tap that is in progress.
+  Widget? _child;
+  Object? _childInputs;
 
   List<md.Node> _parseWidget() {
     return _parse(
@@ -200,11 +203,18 @@ class _MarkdownViewState extends State<_MarkdownView> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final state = WidgetbookState.maybeOf(context);
+    // Links depend on the state and its current component.
+    final inputs = (_nodes, theme, state, state?.component?.typeId);
+
+    if (_child != null && _childInputs == inputs) return _child!;
+
     _disposeRecognizers();
 
     final builder = _MarkdownBuilder(
-      theme: Theme.of(context),
-      onLinkTap: (element) => _resolveLink(context, element),
+      theme: theme,
+      onLinkTap: (element) => _resolveLink(state, element),
       createRecognizer: (onTap) {
         final recognizer = TapGestureRecognizer()..onTap = onTap;
         _recognizers.add(recognizer);
@@ -212,12 +222,13 @@ class _MarkdownViewState extends State<_MarkdownView> {
       },
     );
 
-    return builder.buildColumn(_nodes);
+    _childInputs = inputs;
+    return _child = builder.buildColumn(_nodes);
   }
 
   /// Returns the callback for tapping the link [element], or `null` if the
   /// link cannot be followed, in which case it is not rendered as a link.
-  VoidCallback? _resolveLink(BuildContext context, md.Element element) {
+  VoidCallback? _resolveLink(WidgetbookState? state, md.Element element) {
     final referenceName = element.attributes[_referenceAttribute];
     if (referenceName == null) {
       return _launchCallback(element.attributes['href']);
@@ -226,7 +237,6 @@ class _MarkdownViewState extends State<_MarkdownView> {
     final reference = widget.references[referenceName];
     if (reference == null) return null;
 
-    final state = WidgetbookState.maybeOf(context);
     // References to the current component (e.g. to its own fields) would
     // navigate to the page that is already shown.
     final isCurrentComponent = state?.component?.typeId == reference.typeId;
@@ -327,13 +337,11 @@ class _MarkdownBuilder {
     for (final node in nodes) {
       if (node is md.Element && !_inlineTags.contains(node.tag)) {
         flushInlines();
+        // HTML blocks without text (e.g. comments) are not rendered.
+        if (node.tag == htmlBlockTag && (node.children?.isEmpty ?? true)) {
+          continue;
+        }
         blocks.add(_buildBlock(node));
-      } else if (node is md.Text && _htmlBlockRegExp.hasMatch(node.text)) {
-        // Raw HTML blocks are rendered as their text, without tags and
-        // comments.
-        flushInlines();
-        final text = node.text.replaceAll(_htmlRegExp, '').trim();
-        if (text.isNotEmpty) blocks.add(Text(text, style: _bodyStyle));
       } else {
         inlines.add(node);
       }
@@ -360,6 +368,7 @@ class _MarkdownBuilder {
       'blockquote' => _buildBlockquote(children),
       'hr' => const Divider(height: 1),
       'table' => _buildTable(element),
+      htmlBlockTag => _buildText(children, _bodyStyle),
       _ => buildColumn(children),
     };
   }
@@ -610,6 +619,9 @@ class _MarkdownBuilder {
         text: alt,
         style: style,
         recognizer: recognizer,
+        mouseCursor: recognizer == null
+            ? MouseCursor.defer
+            : SystemMouseCursors.click,
       );
     }
 

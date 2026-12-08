@@ -3,17 +3,40 @@
 
 import 'package:markdown/markdown.dart' as md;
 
+/// The tag of the elements that [parseDocMarkdown] creates for dartdoc
+/// references (e.g. `[Foo]`, `[Foo.bar()]` or `[text][Foo]`).
+///
+/// Its attributes are the normalized [referenceNameAttribute], the
+/// [referenceSourceAttribute] as written, and, for full references whose
+/// text is itself a reference (e.g. `matrix[row][col]`), the
+/// [referenceLabelAttribute]. Full references have the parsed text as
+/// children.
+const docReferenceTag = 'doc-reference';
+
+const referenceNameAttribute = 'name';
+const referenceSourceAttribute = 'source';
+const referenceLabelAttribute = 'label';
+
+/// The tag of the elements that [parseDocMarkdown] creates for raw HTML
+/// blocks, holding their text without tags and comments.
+const htmlBlockTag = 'html-block';
+
 /// Parses [data] the way dartdoc parses doc comments: CommonMark with tables,
 /// strikethrough and autolinks, but without GitHub's task lists and
 /// footnotes, which dartdoc does not support either.
+///
+/// dartdoc references become [docReferenceTag] elements, and raw HTML blocks
+/// become [htmlBlockTag] elements.
 List<md.Node> parseDocMarkdown(String data) {
   final document = md.Document(
     extensionSet: md.ExtensionSet.none,
     blockSyntaxes: const [
+      _HtmlBlockSyntax(),
       md.FencedCodeBlockSyntax(),
       md.TableSyntax(),
     ],
     inlineSyntaxes: [
+      _DocLinkSyntax(),
       md.StrikethroughSyntax(),
       md.AutolinkExtensionSyntax(),
     ],
@@ -30,10 +53,6 @@ final _identifierRegExp = RegExp(
   r'^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$',
 );
 
-/// Matches full references (`[text][Foo]`) and shortcut references
-/// (`[Foo]`) in text that was not parsed as a Markdown link.
-final _referenceRegExp = RegExp(r'\[([^\[\]]+)\]\[([^\[\]]+)\]|\[([^\[\]]+)\]');
-
 /// Normalizes a reference [name] the way dartdoc does, by removing the
 /// deprecated `new` prefix and the optional `()` suffix.
 ///
@@ -45,130 +64,134 @@ String? normalizeReference(String name) {
   return _identifierRegExp.hasMatch(result) ? result : null;
 }
 
-/// A piece of doc comment text, as split by [splitReferences].
-sealed class DocTextPart {
-  const DocTextPart();
-}
-
-/// Plain text without references.
-final class DocText extends DocTextPart {
-  const DocText(this.text);
-
-  final String text;
-}
-
-/// A reference to the Dart element [name] (already normalized), either as a
-/// shortcut reference (`[name]`) or as a full reference with a custom
-/// [label] (`[label][name]`).
-final class DocReferenceText extends DocTextPart {
-  const DocReferenceText(this.name, {this.label, required this.source});
-
-  final String name;
-  final String? label;
-
-  /// The source text of the reference, including its brackets.
-  final String source;
-}
-
-/// Splits [text] into plain text and references.
-///
-/// Unlike Markdown links, which `package:markdown` already parses, dartdoc
-/// references are written as reference links without a definition, which
-/// Markdown leaves as plain text.
-List<DocTextPart> splitReferences(String text) {
-  final parts = <DocTextPart>[];
-  var start = 0;
-
-  for (final match in _referenceRegExp.allMatches(text)) {
-    if (match.start > start) {
-      parts.add(DocText(text.substring(start, match.start)));
-    }
-
-    final label = match[1];
-    final fullName = match[2];
-    final shortcutName = match[3];
-
-    if (label != null && fullName != null) {
-      final name = normalizeReference(fullName);
-      if (name != null) {
-        parts.add(DocReferenceText(name, label: label, source: match[0]!));
-      } else {
-        // Not a reference to a Dart element, e.g. `matrix[row][col]` where
-        // only parts may be references.
-        parts.addAll(splitReferences('[$label]'));
-        parts.addAll(splitReferences('[$fullName]'));
-      }
-    } else {
-      final name = normalizeReference(shortcutName!);
-      parts.add(
-        name == null
-            ? DocText(match[0]!)
-            : DocReferenceText(name, source: match[0]!),
-      );
-    }
-
-    start = match.end;
-  }
-
-  if (start < text.length) parts.add(DocText(text.substring(start)));
-  return parts;
-}
-
-/// The elements whose text is not scanned for references.
-const _verbatimTags = {'a', 'code', 'pre'};
-
-/// Returns [nodes] with adjacent [md.Text] nodes merged, as the Markdown
-/// parser splits unresolved reference links (e.g. `[Foo]`) into several
-/// text nodes.
-List<md.Node> mergeTextNodes(List<md.Node> nodes) {
-  final result = <md.Node>[];
-  for (final node in nodes) {
-    final previous = result.lastOrNull;
-    if (node is md.Text && previous is md.Text) {
-      result[result.length - 1] = md.Text(previous.text + node.text);
-    } else {
-      result.add(node);
-    }
-  }
-  return result;
-}
-
-/// Calls [onText] for each text of [nodes] that may contain references,
-/// skipping links and code.
-void visitReferenceTexts(
-  List<md.Node> nodes,
-  void Function(String text) onText,
-) {
-  for (final node in mergeTextNodes(nodes)) {
-    switch (node) {
-      case md.Text(:final text):
-        onText(text);
-      case md.Element(:final tag, :final children?)
-          when !_verbatimTags.contains(tag):
-        visitReferenceTexts(children, onText);
-      default:
-        break;
-    }
-  }
-}
-
 /// The normalized names of all references in the doc comment [data], as
 /// `MarkdownDocBlock` looks them up.
 Set<String> collectReferenceNames(String data) {
   final names = <String>{};
-  visitReferenceTexts(parseDocMarkdown(data), (text) {
-    for (final part in splitReferences(text)) {
-      if (part is DocReferenceText) {
-        names.add(part.name);
-        // If the name of a full reference cannot be resolved, its label is
+
+  void visit(List<md.Node> nodes) {
+    for (final node in nodes) {
+      if (node is! md.Element) continue;
+
+      if (node.tag == docReferenceTag) {
+        names.add(node.attributes[referenceNameAttribute]!);
+        // If the name of a full reference cannot be resolved, its text is
         // looked up as a reference, e.g. in `matrix[row][col]`.
-        if (part.label case final label?) {
-          if (normalizeReference(label) case final labelName?) {
-            names.add(labelName);
-          }
+        if (node.attributes[referenceLabelAttribute] case final label?) {
+          names.add(label);
         }
       }
+
+      visit(node.children ?? const []);
     }
-  });
+  }
+
+  visit(parseDocMarkdown(data));
   return names;
+}
+
+/// Parses dartdoc references, which are written as Markdown reference links
+/// without a definition: shortcut references (`[Foo]`, `[Foo][]`) and full
+/// references (`[text][Foo]`).
+///
+/// Being part of the inline parser, escaped brackets (`\[Foo\]`), code spans
+/// and formatted text are handled like in any other Markdown link.
+class _DocLinkSyntax extends md.LinkSyntax {
+  _DocLinkSyntax() : super(linkResolver: _resolveShortcut);
+
+  static md.Node? _resolveShortcut(String text, [String? _]) {
+    final name = normalizeReference(text);
+    if (name == null) return null;
+
+    return md.Element(docReferenceTag, [])
+      ..attributes[referenceNameAttribute] = name
+      ..attributes[referenceSourceAttribute] = '[$text]';
+  }
+
+  @override
+  Iterable<md.Node>? close(
+    md.InlineParser parser,
+    covariant md.SimpleDelimiter opener,
+    md.Delimiter? closer, {
+    String? tag,
+    required List<md.Node> Function() getChildren,
+  }) {
+    // The parser is at the `]` closing the text. A full reference continues
+    // with `[name]`, which `LinkSyntax` would only pass to the resolver
+    // without the text.
+    final source = parser.source;
+    final targetStart = parser.pos + 1;
+
+    // A collapsed reference (`[Foo][]`) is a shortcut reference.
+    if (source.startsWith('[]', targetStart)) {
+      final text = source.substring(opener.endPos, parser.pos);
+      final reference = _resolveShortcut(text);
+      if (reference is md.Element && !_isDefinedLink(parser, text)) {
+        reference.attributes[referenceSourceAttribute] = '[$text][]';
+        // Continue after the `]` of `[]`.
+        parser.pos = targetStart + 1;
+        return [reference];
+      }
+    }
+
+    if (targetStart < source.length && source[targetStart] == '[') {
+      final targetEnd = source.indexOf(']', targetStart + 1);
+      final target = targetEnd == -1
+          ? null
+          : source.substring(targetStart + 1, targetEnd);
+      final name = target == null || target.contains('[')
+          ? null
+          : normalizeReference(target);
+
+      if (name != null && !_isDefinedLink(parser, target!)) {
+        final text = source.substring(opener.endPos, parser.pos);
+        final children = getChildren();
+        // Continue after the `]` closing the name.
+        parser.pos = targetEnd;
+
+        return [
+          md.Element(docReferenceTag, children)
+            ..attributes[referenceNameAttribute] = name
+            ..attributes[referenceSourceAttribute] = '[$text][$target]'
+            ..attributes.addAll({
+              if (normalizeReference(text) case final label?)
+                referenceLabelAttribute: label,
+            }),
+        ];
+      }
+    }
+
+    return super.close(
+      parser,
+      opener,
+      closer,
+      tag: tag,
+      getChildren: getChildren,
+    );
+  }
+
+  /// Whether [label] is defined as a Markdown link reference definition
+  /// (e.g. `[label]: https://example.com`) in the document.
+  bool _isDefinedLink(md.InlineParser parser, String label) {
+    final normalized = label.trim().replaceAll(RegExp(r'\s+'), ' ');
+    return parser.document.linkReferences.keys.any(
+      (key) => key.toLowerCase() == normalized.toLowerCase(),
+    );
+  }
+}
+
+/// Parses raw HTML blocks into [htmlBlockTag] elements holding their text
+/// without tags and comments, as HTML is not rendered.
+class _HtmlBlockSyntax extends md.HtmlBlockSyntax {
+  const _HtmlBlockSyntax();
+
+  static final _htmlRegExp = RegExp(r'<!--.*?-->|<[^>]*>', dotAll: true);
+
+  @override
+  md.Node parse(md.BlockParser parser) {
+    final node = super.parse(parser);
+    final text = node.textContent.replaceAll(_htmlRegExp, '').trim();
+
+    return md.Element(htmlBlockTag, [if (text.isNotEmpty) md.Text(text)]);
+  }
 }

@@ -39,6 +39,10 @@ a [custom label][DocReferencesBadge].
 DocReferencesWidget(label: 'x')
 ```
 
+Other kinds of references: the mixin [Diagnosticable], the typedef
+[VoidCallback], the constant [kDebugMode], the prefixed [ui.Color], the
+inherited [key] and [DocReferencesWidget.key], and [new Text].
+
 See also:
 
  * [DocReferencesBadge.new], which creates the badge.
@@ -78,13 +82,40 @@ See also:
           'package:flutter/src/foundation/platform.dart#defaultTargetPlatform',
           url: 'https://api.flutter.dev/flutter/foundation/defaultTargetPlatform.html',
         ),
-        'HttpClient': DocReference('dart:_http#HttpClient'),
+        'HttpClient': DocReference(
+          'dart:_http#HttpClient',
+          url: 'https://api.flutter.dev/flutter/dart-io/HttpClient-class.html',
+        ),
         'build': DocReference(
           'package:_test_pkg/doc_references.stories.dart#DocReferencesWidget',
         ),
         'Text': DocReference(
           'package:flutter/src/widgets/text.dart#Text',
           url: 'https://api.flutter.dev/flutter/widgets/Text-class.html',
+        ),
+        'Diagnosticable': DocReference(
+          'package:flutter/src/foundation/diagnostics.dart#Diagnosticable',
+          url: 'https://api.flutter.dev/flutter/foundation/Diagnosticable-mixin.html',
+        ),
+        'VoidCallback': DocReference(
+          'dart:ui#VoidCallback',
+          url: 'https://api.flutter.dev/flutter/dart-ui/VoidCallback.html',
+        ),
+        'kDebugMode': DocReference(
+          'package:flutter/src/foundation/constants.dart#kDebugMode',
+          url: 'https://api.flutter.dev/flutter/foundation/kDebugMode-constant.html',
+        ),
+        'ui.Color': DocReference(
+          'dart:ui#Color',
+          url: 'https://api.flutter.dev/flutter/dart-ui/Color-class.html',
+        ),
+        'key': DocReference(
+          'package:_test_pkg/doc_references.stories.dart#DocReferencesWidget',
+          url: 'https://api.flutter.dev/flutter/widgets/Widget/key.html',
+        ),
+        'DocReferencesWidget.key': DocReference(
+          'package:_test_pkg/doc_references.stories.dart#DocReferencesWidget',
+          url: 'https://api.flutter.dev/flutter/widgets/Widget/key.html',
         ),
         'DocReferencesBadge.new': DocReference(
           'package:_test_pkg/doc_references.stories.dart#DocReferencesBadge',

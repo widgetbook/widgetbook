@@ -1,7 +1,9 @@
-// The unresolved `[Missing]` reference is intentional.
-// ignore_for_file: comment_references
+// The unresolved `[Missing]` and deprecated `[new Text]` references are
+// intentional.
+// ignore_for_file: comment_references, deprecated_new_in_comment_reference
 
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -36,6 +38,10 @@ const description =
 /// // {@tool snippet} is kept inside code.
 /// DocReferencesWidget(label: 'x')
 /// ```
+///
+/// Other kinds of references: the mixin [Diagnosticable], the typedef
+/// [VoidCallback], the constant [kDebugMode], the prefixed [ui.Color], the
+/// inherited [key] and [DocReferencesWidget.key], and [new Text].
 ///
 /// See also:
 ///

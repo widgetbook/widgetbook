@@ -346,6 +346,109 @@ Card(child: Text('hi'))
       },
     );
 
+    testWidgets(
+      'keeps a tap on a link when rebuilt during the tap',
+      (tester) async {
+        final state = _createState(
+          docComment: '[Button]',
+          docReferences: const {'Button': DocReference(_buttonId)},
+        );
+
+        await tester.pumpWidgetWithState(
+          state: state,
+          builder: (context) => WidgetbookState.of(context).docs == null
+              ? const SizedBox()
+              : const DocsPreview(),
+        );
+        await tester.pumpAndSettle();
+
+        final link = find.descendant(
+          of: find.byType(MarkdownDocBlock),
+          matching: find.byType(RichText),
+        );
+        // The text starts at the left of the full-width paragraph.
+        final gesture = await tester.startGesture(
+          tester.getTopLeft(link) + const Offset(8, 8),
+        );
+
+        // Rebuilds the docs while the pointer is down.
+        state.updateQuery('');
+        await tester.pump();
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        expect(state.path, 'widgets/Button/Docs');
+      },
+    );
+
+    testWidgets(
+      'keeps inline text that starts with angle brackets',
+      (tester) async {
+        await tester.pumpWidgetWithMaterialApp(
+          const MarkdownDocBlock(
+            '* <T> is the type\n* `List` <String> of **names**',
+          ),
+        );
+
+        expect(
+          find.text('<T> is the type', findRichText: true),
+          findsOneWidget,
+        );
+        expect(
+          find.text('List <String> of names', findRichText: true),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'keeps escaped brackets and formatted reference text',
+      (tester) async {
+        await tester.pumpWidgetWithMaterialApp(
+          const MarkdownDocBlock(
+            r'Escaped \[Button\], linked [`the` *button*][Button].',
+            references: {'Button': DocReference(_buttonId)},
+            unresolvedReferencesAsCode: true,
+          ),
+        );
+
+        expect(
+          find.text('Escaped [Button], linked the button.', findRichText: true),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'keeps unresolved full references as written by default',
+      (tester) async {
+        await tester.pumpWidgetWithMaterialApp(
+          const MarkdownDocBlock('Call [foo][bar()] or [a][new Baz][].'),
+        );
+
+        expect(
+          find.text('Call [foo][bar()] or [a][new Baz][].', findRichText: true),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets('updates when its references change', (tester) async {
+      await tester.pumpWidgetWithMaterialApp(const MarkdownDocBlock('[Foo]'));
+      expect(find.text('[Foo]', findRichText: true), findsOneWidget);
+
+      await tester.pumpWidgetWithMaterialApp(
+        const MarkdownDocBlock(
+          '[Foo]',
+          references: {
+            'Foo': DocReference('a#Foo', url: 'https://widgetbook.io'),
+          },
+        ),
+      );
+      expect(_findSpan(tester, 'Foo')?.recognizer, isNotNull);
+    });
+
     testWidgets('updates when its data changes', (tester) async {
       await tester.pumpWidgetWithMaterialApp(const MarkdownDocBlock('First'));
       await tester.pumpWidgetWithMaterialApp(const MarkdownDocBlock('Second'));

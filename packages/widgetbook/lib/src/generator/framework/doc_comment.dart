@@ -22,12 +22,28 @@ const _flutterLibraries = {
   'widgets',
 };
 
+/// The public Dart libraries that export private ones, as far as their
+/// elements are commonly referenced.
+const _privateDartLibraries = {'_http': 'io'};
+
 /// Matches dartdoc directives, such as `{@template name}`, `{@macro name}`,
 /// `{@tool snippet}` or `{@youtube 560 315 url}`.
 final _directiveRegExp = RegExp(r'\{@[a-zA-Z-]+(?:\s[^}]*)?\}');
 
-/// Matches the opening or closing line of a fenced code block.
-final _fenceRegExp = RegExp(r'^\s*(`{3,}|~{3,})');
+/// Matches the opening line of a fenced code block. Following CommonMark,
+/// the info string of a backtick fence cannot contain backticks.
+final _openingFenceRegExp = RegExp(r'^ {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$');
+
+/// Matches the closing line of a fenced code block, which cannot have an
+/// info string.
+final _closingFenceRegExp = RegExp(r'^ {0,3}(`{3,}|~{3,})\s*$');
+
+/// Matches inline code spans.
+final _codeSpanRegExp = RegExp(r'(`+)[^`]*?\1');
+
+/// Matches the `*` border of a line in a `/** */` comment, but not the
+/// start of Markdown emphasis (e.g. `**bold**`).
+final _borderRegExp = RegExp(r'^\*(?:\s|$)');
 
 final _newlineRegExp = RegExp(r'\r?\n');
 
@@ -57,22 +73,31 @@ String? cleanDocComment(String? documentationComment) {
   String? openFence;
 
   for (final line in lines) {
-    final fence = _fenceRegExp.firstMatch(line)?[1];
-    if (fence != null) {
-      if (openFence == null) {
-        openFence = fence;
-      } else if (fence[0] == openFence[0] && fence.length >= openFence.length) {
+    // Code blocks are kept verbatim.
+    if (openFence != null) {
+      final fence = _closingFenceRegExp.firstMatch(line)?[1];
+      if (fence != null &&
+          fence[0] == openFence[0] &&
+          fence.length >= openFence.length) {
         openFence = null;
       }
-    }
-
-    // Code blocks are kept verbatim.
-    if (openFence != null || fence != null) {
       result.add(line);
       continue;
     }
 
-    final withoutDirectives = line.replaceAll(_directiveRegExp, '');
+    final opening = _openingFenceRegExp.firstMatch(line);
+    if (opening != null) {
+      openFence = opening[1] ?? opening[2];
+      result.add(line);
+      continue;
+    }
+
+    // Directives are kept in code spans, too.
+    final withoutDirectives = line.splitMapJoin(
+      _codeSpanRegExp,
+      onMatch: (match) => match[0]!,
+      onNonMatch: (text) => text.replaceAll(_directiveRegExp, ''),
+    );
     if (withoutDirectives.trim().isEmpty) {
       // Drop lines that only consisted of directives, and runs of empty lines
       // that removing them leaves behind.
@@ -107,7 +132,7 @@ List<String> _stripBlockComment(String comment) {
   final nonEmpty = rest.where((line) => line.trim().isNotEmpty);
   final hasBorder =
       nonEmpty.isNotEmpty &&
-      nonEmpty.every((line) => line.trimLeft().startsWith('*'));
+      nonEmpty.every((line) => _borderRegExp.hasMatch(line.trimLeft()));
 
   if (hasBorder) {
     return [
@@ -195,6 +220,11 @@ Future<Map<String, ResolvedDocReference>> resolveDocReferences(
     final comment = node is AnnotatedNode ? node.documentationComment : null;
 
     for (final reference in comment?.references ?? const <CommentReference>[]) {
+      // The deprecated `[new Foo]` has the same name as `[Foo]`, so it is
+      // looked up in scope like `[Foo]`, which references the type. Analyzer
+      // 14.5 and later no longer report it as a reference either.
+      if (reference.newKeyword != null) continue;
+
       final expression = reference.expression;
       final name = normalizeReference(expression.toSource());
       final referenced = _referencedElement(expression);
@@ -210,7 +240,7 @@ Future<Map<String, ResolvedDocReference>> resolveDocReferences(
     for (final name in names)
       if (elements[name] ?? _lookUp(element, name) case final referenced?)
         name: (
-          typeId: elementId(referenced),
+          typeId: _referencedTypeId(element, name, referenced),
           url: apiDocsUrl(referenced),
         ),
   };
@@ -235,7 +265,12 @@ Element? _lookUp(Element element, String name) {
   var current = element is InstanceElement
       ? _member(element, parts.first)
       : null;
-  current ??= element.library?.firstFragment.scope.lookup(parts.first).getter;
+  // The scope of the file declaring the element, which includes the imports
+  // of part files.
+  final scope =
+      element.firstFragment.libraryFragment?.scope ??
+      element.library?.firstFragment.scope;
+  current ??= scope?.lookup(parts.first).getter;
 
   for (final part in parts.skip(1)) {
     current = switch (current) {
@@ -248,13 +283,47 @@ Element? _lookUp(Element element, String name) {
   return current;
 }
 
+/// The member [name] of [type], including inherited members.
 Element? _member(InstanceElement type, String name) {
+  final member = _declaredMember(type, name);
+  if (member != null || type is! InterfaceElement) return member;
+
+  for (final supertype in type.allSupertypes) {
+    final inherited = _declaredMember(supertype.element, name);
+    // Constructors are not inherited.
+    if (inherited != null && inherited is! ConstructorElement) {
+      return inherited;
+    }
+  }
+
+  return null;
+}
+
+Element? _declaredMember(InstanceElement type, String name) {
   if (type is InterfaceElement && name == 'new') return type.unnamedConstructor;
 
   return type.getField(name) ??
       type.getGetter(name) ??
       type.getMethod(name) ??
       (type is InterfaceElement ? type.getNamedConstructor(name) : null);
+}
+
+/// The type id of the reference [name] to [referenced] from the doc comment
+/// of [element]: the type a member is referenced through (e.g. `Foo` for
+/// `[Foo.key]`, even if `key` is inherited from `Widget`), or the element
+/// itself for its own (inherited) members.
+String _referencedTypeId(Element element, String name, Element referenced) {
+  final separator = name.lastIndexOf('.');
+  if (separator != -1) {
+    final container = _lookUp(element, name.substring(0, separator));
+    if (container is InterfaceElement) return elementId(container);
+  } else if (element is InterfaceElement &&
+      _member(element, name) != null &&
+      _declaredMember(element, name) == null) {
+    return elementId(element);
+  }
+
+  return elementId(referenced);
 }
 
 /// Identifies [element] as `<library uri>#<name>`. Members are identified by
@@ -324,9 +393,14 @@ String? _apiDocsDirectory(Uri uri) {
 
   if (uri.scheme == 'dart') {
     final library = segments.firstOrNull;
+    if (library == null) return null;
+
     // Private libraries (e.g. `dart:_http`) are documented under the public
-    // libraries that export them, which cannot be determined reliably.
-    if (library == null || library.startsWith('_')) return null;
+    // libraries that export them.
+    if (library.startsWith('_')) {
+      final exporting = _privateDartLibraries[library];
+      return exporting == null ? null : 'dart-$exporting';
+    }
 
     // e.g. `dart:ui` -> `dart-ui`
     return 'dart-$library';

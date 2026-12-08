@@ -31,8 +31,8 @@ class Component<TWidget extends Widget, TArgs extends StoryArgs<TWidget>> {
   /// The doc comment of the widget, in Markdown, as written for dartdoc.
   final String? docComment;
 
-  /// The references (e.g. `[Foo]`) in the [docComment], keyed by their
-  /// source text.
+  /// The resolved references in the [docComment], keyed by their name (e.g.
+  /// `Foo` for `[Foo]`, `[Foo()]` or `[text][Foo]`).
   final Map<String, DocReference> docReferences;
 
   final DocsBuilderFunction? docsBuilder;

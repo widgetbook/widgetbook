@@ -63,6 +63,38 @@ void main() {
       );
     });
 
+    test('only closes code blocks with a matching fence without info', () {
+      expect(
+        cleanDocComment(
+          '/// ```\n/// ```dart\n/// {@macro x}\n/// ```\n/// {@macro y}',
+        ),
+        '```\n```dart\n{@macro x}\n```',
+      );
+    });
+
+    test('does not open code blocks for inline code with backticks', () {
+      expect(
+        cleanDocComment(
+          '/// ```dart``` is a tag\n/// {@macro foo}\n/// After.',
+        ),
+        '```dart``` is a tag\nAfter.',
+      );
+    });
+
+    test('keeps directives in code spans', () {
+      expect(
+        cleanDocComment('/// Use `{@macro foo}` to {@macro bar}embed.'),
+        'Use `{@macro foo}` to embed.',
+      );
+    });
+
+    test('does not mistake emphasis for a block comment border', () {
+      expect(
+        cleanDocComment('/**\n  **Bold** text.\n  More.\n*/'),
+        '**Bold** text.\nMore.',
+      );
+    });
+
     test('returns null for empty comments', () {
       expect(cleanDocComment(null), isNull);
       expect(cleanDocComment('/// {@category Widgets}'), isNull);
@@ -98,11 +130,18 @@ void main() {
       // the reference does not resolve.
       expect(
         collectReferenceNames(
-          'Uses [A] [B], [foo()] and [text][C], but not `[D]`, [E](url) or '
-          '[not a reference].',
+          'Uses [A] [B], [foo()] and [text][C], but not `[D]`, [E](url), '
+          r'\[F\] or [not a reference].',
         ),
         {'A', 'B', 'foo', 'C', 'text'},
       );
+    });
+
+    test('collects full references with formatted text', () {
+      expect(collectReferenceNames('[`Foo`][Foo] and [*the* bar][Bar]'), {
+        'Foo',
+        'Bar',
+      });
     });
 
     test('splits index access into separate references', () {
