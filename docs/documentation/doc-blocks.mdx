@@ -16,12 +16,27 @@ const ComponentNameDocBlock()
 
 ### DartCommentDocBlock
 
-Displays the Dart documentation comments for the current component. 
-Documentation comments are automatically extracted from your source code by the build_runner.
+Displays the Dart documentation comment of the current component's widget.
+Documentation comments are automatically extracted from your source code by the build_runner, and rendered as Markdown the same way `dart doc` renders them.
+
+References in square brackets are resolved by the build_runner using the analyzer, just like `dart doc` does:
+
+- A reference to a widget that has its own component in the Widgetbook (e.g. `[MyButton]` or `[MyButton.icon]`) links to the docs of that component.
+- A reference to a Flutter or Dart SDK type (e.g. `[TextStyle]` or `[Color]`) links to its API docs on api.flutter.dev.
+- Any other reference is rendered as code.
 
 **Usage:**
 ```dart
 const DartCommentDocBlock()
+```
+
+### MarkdownDocBlock
+
+Renders any Markdown text with the same styling as `DartCommentDocBlock`.
+
+**Usage:**
+```dart
+const MarkdownDocBlock('Use **sparingly**, see `MyButton`.')
 ```
 
 ### StoriesDocBlock

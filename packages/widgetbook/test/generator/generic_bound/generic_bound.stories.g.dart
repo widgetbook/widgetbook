@@ -14,7 +14,7 @@ typedef _Args<D, T extends BaseItem<D>> = BoundWidgetArgs<D, T>;
 final BoundWidgetComponent = Component<BoundWidget, StoryArgs<BoundWidget>>(
   name: 'BoundWidget',
   path: '',
-  docComment: null,
+  typeId: 'package:_test_pkg/generic_bound.stories.dart#BoundWidget',
   stories: [$Default..$generatedName = 'Default'],
 );
 typedef BoundWidgetScenario<D, T extends BaseItem<D>> =

@@ -14,7 +14,7 @@ typedef _Args = NumericBadgeInputArgs;
 final LabelBadgeComponent = Component<LabelBadge, StoryArgs<LabelBadge>>(
   name: 'LabelBadge',
   path: '',
-  docComment: null,
+  typeId: 'package:_test_pkg/custom_args.stories.dart#LabelBadge',
   stories: [$Default..$generatedName = 'Default'],
 );
 typedef LabelBadgeScenario = Scenario<LabelBadge, NumericBadgeInputArgs>;

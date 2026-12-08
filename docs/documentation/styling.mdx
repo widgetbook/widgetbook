@@ -118,6 +118,7 @@ Patterns you'll find in the source:
 | `WidgetbookState.of(context)` | Access the current component, its stories, doc comments, and args |
 | `state.component!.name` | The component name (used by `ComponentNameDocBlock`) |
 | `state.component!.docComment` | The Dart doc comment extracted by build_runner (used by `DartCommentDocBlock`) |
+| `state.component!.docReferences` | The resolved references (e.g. `[MyButton]`) of the doc comment (used by `DartCommentDocBlock`) |
 | `state.component!.stories` | The list of stories with their args (used by `StoriesDocBlock`) |
 
 ## See Also

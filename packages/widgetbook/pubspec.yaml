@@ -29,6 +29,7 @@ dependencies:
   flutter_test:
     sdk: flutter
   glob: ^2.0.2
+  markdown: ^7.2.0
   material_ui: ^1.11.1
   meta: ^1.8.0
   nested: ^1.0.0
@@ -66,3 +67,7 @@ flutter:
           weight: 700
         - asset: assets/fonts/Roboto/Roboto-Black.ttf
           weight: 900
+    # Used for code in doc comments (see `MarkdownDocBlock`).
+    - family: RobotoMono
+      fonts:
+        - asset: assets/fonts/RobotoMono/RobotoMono-Regular.ttf

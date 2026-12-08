@@ -3,6 +3,7 @@ import 'package:analyzer/dart/element/type.dart';
 import 'package:code_builder/code_builder.dart';
 import 'package:path/path.dart' as p;
 
+import 'doc_comment.dart';
 import 'extensions.dart';
 
 class ComponentBuilder {
@@ -10,10 +11,11 @@ class ComponentBuilder {
     this.widgetType,
     this.stories,
     this.path,
-    this.metaVariableName,
-  );
+    this.metaVariableName, {
+    this.docReferences = const {},
+  });
 
-  final DartType widgetType;
+  final InterfaceType widgetType;
   final List<TopLevelVariableElement> stories;
   final String path;
 
@@ -22,6 +24,10 @@ class ComponentBuilder {
   /// Null if the stories file defines no `ComponentMeta`; the defaults are
   /// then emitted directly.
   final String? metaVariableName;
+
+  /// The resolved references of the [widgetType]'s doc comment, keyed by
+  /// their source text. See [resolveDocReferences].
+  final Map<String, ResolvedDocReference> docReferences;
 
   /// The component is typed with the args base class instead of a generated
   /// args class, as its stories can come from different variants, each with
@@ -76,15 +82,21 @@ class ComponentBuilder {
                 'docsBuilder': refer(
                   metaVariableName,
                 ).property('docsBuilder'),
-              'docComment': widgetType.element?.documentationComment != null
-                  ? CodeExpression(
-                      Code(
-                        "r'''"
-                        "${widgetType.element!.documentationComment!.replaceAll(RegExp(r'/// ?'), '')}"
-                        "'''",
-                      ),
-                    )
-                  : literalNull,
+              'typeId': escapedStringLiteral(elementId(widgetType.element)),
+              if (cleanDocComment(widgetType.element.documentationComment)
+                  case final docComment?)
+                'docComment': docStringLiteral(docComment),
+              if (docReferences.isNotEmpty)
+                'docReferences': literalConstMap({
+                  for (final MapEntry(:key, :value) in docReferences.entries)
+                    escapedStringLiteral(key): refer('DocReference').call(
+                      [escapedStringLiteral(value.id)],
+                      {
+                        if (value.url case final url?)
+                          'url': escapedStringLiteral(url),
+                      },
+                    ),
+                }),
               'stories': literalList(
                 stories
                     .map(

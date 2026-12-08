@@ -16,11 +16,17 @@ final DocCommentCodeWidgetComponent =
     Component<DocCommentCodeWidget, StoryArgs<DocCommentCodeWidget>>(
       name: 'DocCommentCodeWidget',
       path: '',
+      typeId: 'package:_test_pkg/doc_comment_code.stories.dart#DocCommentCodeWidget',
       docComment: r'''Displays a [label].
 
 ```dart
 DocCommentCodeWidget(label: '$name ($age)')
 ```''',
+      docReferences: const {
+        'label': DocReference(
+          'package:_test_pkg/doc_comment_code.stories.dart#DocCommentCodeWidget',
+        ),
+      },
       stories: [$Default..$generatedName = 'Default'],
     );
 typedef DocCommentCodeWidgetScenario =

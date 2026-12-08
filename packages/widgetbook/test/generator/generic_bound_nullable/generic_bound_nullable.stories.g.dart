@@ -17,7 +17,7 @@ final NullableBoundWidgetComponent =
     Component<NullableBoundWidget, StoryArgs<NullableBoundWidget>>(
       name: 'NullableBoundWidget',
       path: '',
-      docComment: null,
+      typeId: 'package:_test_pkg/generic_bound_nullable.stories.dart#NullableBoundWidget',
       stories: [$Default..$generatedName = 'Default'],
     );
 typedef NullableBoundWidgetScenario<D, T extends BaseItem<D?>> =

@@ -9,6 +9,7 @@ import 'package:source_gen/source_gen.dart';
 import 'args_class_builder.dart';
 import 'component_builder.dart';
 import 'defaults_typedef_builder.dart';
+import 'doc_comment.dart';
 import 'extensions.dart';
 import 'scenario_typedef_builder.dart';
 import 'story_class_builder.dart';
@@ -42,6 +43,10 @@ class StoryGenerator extends Generator {
       storiesVariables,
       path,
       metaVariable?.displayName,
+      docReferences: await resolveDocReferences(
+        widgetType.element,
+        buildStep.resolver,
+      ),
     );
 
     final variantBuilders = variants.map((variant) {

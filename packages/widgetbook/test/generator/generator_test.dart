@@ -107,6 +107,7 @@ Future<Map<String, String Function()>> _generateAll() async {
           final library = await resolver.libraryFor(inputId);
           final buildStep = _MockBuildStep();
           when(() => buildStep.inputId).thenReturn(inputId);
+          when(() => buildStep.resolver).thenReturn(resolver);
           final output = await generator.generate(
             LibraryReader(library),
             buildStep,

@@ -15,6 +15,7 @@ final DocCommentWidgetComponent =
     Component<DocCommentWidget, StoryArgs<DocCommentWidget>>(
       name: 'DocCommentWidget',
       path: '',
+      typeId: 'package:_test_pkg/doc_comment.stories.dart#DocCommentWidget',
       docComment: r'''A widget with documentation.
 
 This has an empty line above.''',

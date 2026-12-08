@@ -19,6 +19,11 @@
 - **FIX**: Keep a nullable arg's value when it is nullified and un-nullified, and fall back to an arg's initial value when its URL value is missing or invalid, instead of `''`, `0` or the previous value. ([#2088](https://github.com/widgetbook/widgetbook/pull/2088))
 - **FEAT**: `testWidgetbook` skips the accessibility guideline evaluation and the PNG and JSON metadata of each scenario when run with `--dart-define=WIDGETBOOK_SNAPSHOTS=false`, for gates that only check that every scenario still builds and runs. ([#2084](https://github.com/widgetbook/widgetbook/pull/2084) - by [@tomasatisocco](https://github.com/tomasatisocco))
 
+- **FEAT**: Render doc comments in `DartCommentDocBlock` as Markdown, like dartdoc does. References such as `[MyButton]` are resolved by the generator and link to the docs of that widget's component, or to api.flutter.dev for Flutter and Dart SDK types. Add `MarkdownDocBlock` to render any Markdown with the same styling. Re-run `build_runner` to pick up the links.
+- **FEAT**: Bundle Roboto Mono, used for code in `MarkdownDocBlock`.
+- **FIX**: Use the bundled Roboto font in the Widgetbook UI, which referenced it without its `packages/widgetbook/` prefix and fell back to a system font. `loadFonts` now registers Widgetbook's fonts under both names.
+- **FIX**: Generate valid code for doc comments that contain `'''` or are written as `/** */` block comments, and stop removing `///` inside doc comment text.
+
 ## 4.0.0-beta.15
 
 - **FIX**: Scroll the navigation tree to the selected node and expand its ancestors when the path changes, including on deep links. ([#2042](https://github.com/widgetbook/widgetbook/pull/2042) - by [@niktishakov](https://github.com/niktishakov))

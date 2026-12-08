@@ -15,7 +15,7 @@ final DefaultsVarWidgetComponent =
     Component<DefaultsVarWidget, StoryArgs<DefaultsVarWidget>>(
       name: 'DefaultsVarWidget',
       path: '',
-      docComment: null,
+      typeId: 'package:_test_pkg/with_defaults.stories.dart#DefaultsVarWidget',
       stories: [$Default..$generatedName = 'Default'],
     );
 typedef DefaultsVarWidgetScenario =

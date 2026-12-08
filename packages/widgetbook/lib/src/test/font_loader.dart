@@ -16,17 +16,23 @@ Future<void> loadFonts() async {
   );
 
   for (final family in fontManifest.families) {
-    final fontLoader = FontLoader(
-      // Localize font names from this package,
-      // so that any font included here (e.g. Roboto) works.
+    // Fonts of dependencies are registered as `packages/<package>/<family>`,
+    // which is how Widgetbook's own UI references its fonts. Widgetbook's
+    // fonts are also registered without that prefix, so that any font
+    // included here (e.g. Roboto, Material's default) works in snapshots.
+    final names = {
+      family.name,
       family.name.replaceAll('packages/widgetbook/', ''),
-    );
+    };
 
-    for (final font in family.fonts) {
-      final fontBytes = rootBundle.load(font.asset);
-      fontLoader.addFont(fontBytes);
+    for (final name in names) {
+      final fontLoader = FontLoader(name);
+
+      for (final font in family.fonts) {
+        fontLoader.addFont(rootBundle.load(font.asset));
+      }
+
+      await fontLoader.load();
     }
-
-    await fontLoader.load();
   }
 }

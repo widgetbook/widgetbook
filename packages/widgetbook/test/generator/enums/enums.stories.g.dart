@@ -14,7 +14,7 @@ typedef _Args = EnumWidgetArgs;
 final EnumWidgetComponent = Component<EnumWidget, StoryArgs<EnumWidget>>(
   name: 'EnumWidget',
   path: '',
-  docComment: null,
+  typeId: 'package:_test_pkg/enums.stories.dart#EnumWidget',
   stories: [$Default..$generatedName = 'Default'],
 );
 typedef EnumWidgetScenario = Scenario<EnumWidget, EnumWidgetArgs>;
