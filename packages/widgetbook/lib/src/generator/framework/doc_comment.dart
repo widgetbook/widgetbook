@@ -223,7 +223,8 @@ Future<Map<String, ResolvedDocReference>> resolveDocReferences(
       // The deprecated `[new Foo]` has the same name as `[Foo]`, so it is
       // looked up in scope like `[Foo]`, which references the type. Analyzer
       // 14.5 and later no longer report it as a reference either.
-      if (reference.newKeyword != null) continue;
+      // `newKeyword` is deprecated, so the keyword is read from the tokens.
+      if (reference.beginToken.lexeme == 'new') continue;
 
       final expression = reference.expression;
       final name = normalizeReference(expression.toSource());
