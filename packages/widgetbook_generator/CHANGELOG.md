@@ -1,3 +1,7 @@
+## 3.24.1
+
+- **REFACTOR**: Allow `analyzer` 14.x. ([#2099](https://github.com/widgetbook/widgetbook/issues/2099))
+
 ## 3.24.0
 
 - **REFACTOR**: Allow `analyzer` 13.x.
