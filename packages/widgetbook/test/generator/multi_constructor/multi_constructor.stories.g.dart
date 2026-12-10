@@ -20,7 +20,7 @@ final MultiConstructorWidgetComponent =
     Component<MultiConstructorWidget, StoryArgs<MultiConstructorWidget>>(
       name: 'MultiConstructorWidget',
       path: '',
-      docComment: null,
+      typeId: 'package:_test_pkg/multi_constructor.stories.dart#MultiConstructorWidget',
       stories: [
         $Default..$generatedName = 'Default',
         $Other..$generatedName = 'Other',

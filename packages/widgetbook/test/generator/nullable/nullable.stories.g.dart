@@ -15,7 +15,7 @@ final NullableWidgetComponent =
     Component<NullableWidget, StoryArgs<NullableWidget>>(
       name: 'NullableWidget',
       path: '',
-      docComment: null,
+      typeId: 'package:_test_pkg/nullable.stories.dart#NullableWidget',
       stories: [$Default..$generatedName = 'Default'],
     );
 typedef NullableWidgetScenario = Scenario<NullableWidget, NullableWidgetArgs>;

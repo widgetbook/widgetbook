@@ -16,7 +16,8 @@ final StaticMethodWidgetComponent =
     Component<StaticMethodWidget, StoryArgs<StaticMethodWidget>>(
       name: 'StaticMethodWidget',
       path: '',
-      docComment: null,
+      typeId:
+          'package:_test_pkg/static_methods.stories.dart#StaticMethodWidget',
       stories: [$Default..$generatedName = 'Default'],
     );
 typedef StaticMethodWidgetScenario =

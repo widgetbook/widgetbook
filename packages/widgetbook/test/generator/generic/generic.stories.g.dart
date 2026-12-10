@@ -15,7 +15,7 @@ final GenericWidgetComponent =
     Component<GenericWidget, StoryArgs<GenericWidget>>(
       name: 'GenericWidget',
       path: '',
-      docComment: null,
+      typeId: 'package:_test_pkg/generic.stories.dart#GenericWidget',
       stories: [$Default..$generatedName = 'Default'],
     );
 typedef GenericWidgetScenario<T extends num> =

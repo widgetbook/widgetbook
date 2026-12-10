@@ -5,7 +5,9 @@
 // are resolved by a single analyzer instance, as starting one per fixture
 // dominates the runtime. To add a fixture, create
 // `{name}/{name}.stories.dart` with a top-level `description` string constant
-// and generate its golden.
+// and generate its golden. Other Dart files in a fixture directory are served
+// as libraries next to the stories file, e.g. for widgets declared outside of
+// it.
 //
 // Set `UPDATE_GOLDENS=true` to overwrite the golden files with the current
 // generator output:
@@ -81,6 +83,21 @@ String _readDescription(File file) {
   );
 }
 
+/// The Dart files of fixtures that are neither stories nor goldens.
+List<File> _helperFiles() {
+  return Directory('test/generator')
+      .listSync(recursive: true)
+      .whereType<File>()
+      .where(
+        (file) =>
+            file.path.endsWith('.dart') &&
+            !file.path.endsWith('.stories.dart') &&
+            !file.path.endsWith('.g.dart') &&
+            !file.path.endsWith('_test.dart'),
+      )
+      .toList();
+}
+
 AssetId _inputId(String name) => AssetId('_test_pkg', 'lib/$name.stories.dart');
 
 /// Runs the [StoryGenerator] on all [fixtures] using a single resolver,
@@ -94,6 +111,10 @@ Future<Map<String, String Function()>> _generateAll() async {
       _inputId(name).toString(): File(
         'test/generator/$name/$name.stories.dart',
       ).readAsStringSync(),
+    // Other libraries of a fixture (e.g. a widget declared outside of the
+    // stories file) are served next to it, so relative imports resolve.
+    for (final file in _helperFiles())
+      '_test_pkg|lib/${file.uri.pathSegments.last}': file.readAsStringSync(),
   };
 
   return resolveSources(
@@ -107,6 +128,7 @@ Future<Map<String, String Function()>> _generateAll() async {
           final library = await resolver.libraryFor(inputId);
           final buildStep = _MockBuildStep();
           when(() => buildStep.inputId).thenReturn(inputId);
+          when(() => buildStep.resolver).thenReturn(resolver);
           final output = await generator.generate(
             LibraryReader(library),
             buildStep,

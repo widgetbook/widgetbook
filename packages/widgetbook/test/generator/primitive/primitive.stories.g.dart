@@ -15,7 +15,7 @@ final PrimitiveWidgetComponent =
     Component<PrimitiveWidget, StoryArgs<PrimitiveWidget>>(
       name: 'PrimitiveWidget',
       path: '',
-      docComment: null,
+      typeId: 'package:_test_pkg/primitive.stories.dart#PrimitiveWidget',
       stories: [$Default..$generatedName = 'Default'],
     );
 typedef PrimitiveWidgetScenario =

@@ -17,7 +17,7 @@ final DynamicBoundWidgetComponent =
     Component<DynamicBoundWidget, StoryArgs<DynamicBoundWidget>>(
       name: 'DynamicBoundWidget',
       path: '',
-      docComment: null,
+      typeId: 'package:_test_pkg/generic_bound_dynamic.stories.dart#DynamicBoundWidget',
       stories: [$Default..$generatedName = 'Default'],
     );
 typedef DynamicBoundWidgetScenario<D, T extends Map<dynamic, D>> =

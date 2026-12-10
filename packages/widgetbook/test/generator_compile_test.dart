@@ -17,6 +17,10 @@ import 'generator/default_values/default_values.stories.dart' as default_values;
 import 'generator/doc_comment/doc_comment.stories.dart' as doc_comment;
 import 'generator/doc_comment_code/doc_comment_code.stories.dart'
     as doc_comment_code;
+import 'generator/doc_comment_escaping/doc_comment_escaping.stories.dart'
+    as doc_comment_escaping;
+import 'generator/doc_external/doc_external.stories.dart' as doc_external;
+import 'generator/doc_references/doc_references.stories.dart' as doc_references;
 import 'generator/enums/enums.stories.dart' as enums;
 import 'generator/generic/generic.stories.dart' as generic;
 import 'generator/generic_bound/generic_bound.stories.dart' as generic_bound;
@@ -38,6 +42,9 @@ void main() {
       default_values.DefaultsWidgetComponent,
       doc_comment.DocCommentWidgetComponent,
       doc_comment_code.DocCommentCodeWidgetComponent,
+      doc_comment_escaping.DocCommentEscapingWidgetComponent,
+      doc_external.DocExternalWidgetComponent,
+      doc_references.DocReferencesWidgetComponent,
       enums.EnumWidgetComponent,
       generic.GenericWidgetComponent,
       generic_bound.BoundWidgetComponent,

@@ -24,7 +24,7 @@ final VariantButtonComponent =
       name: component.name ?? 'VariantButton',
       path: component.path ?? '',
       docsBuilder: component.docsBuilder,
-      docComment: null,
+      typeId: 'package:_test_pkg/variants.stories.dart#VariantButton',
       stories: [
         $Default..$generatedName = 'Default',
         $Icon..$generatedName = 'Icon',

@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 /// Contains the style definition of Widgetbook.
 class Themes {
-  // To ensure consistent font usage across platforms
-  static const _fontFamily = 'Roboto';
+  // To ensure consistent font usage across platforms, the Roboto font bundled
+  // with Widgetbook is used. Fonts of a package are registered with the
+  // `packages/<package>/` prefix, even when used by the package itself.
+  static const _fontFamily = 'packages/widgetbook/Roboto';
 
   static const _darkColorScheme = ColorScheme(
     brightness: Brightness.dark,
