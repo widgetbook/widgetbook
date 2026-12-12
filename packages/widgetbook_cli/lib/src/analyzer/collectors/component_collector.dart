@@ -11,27 +11,31 @@ import 'collector_ast_visitor.dart';
 class ComponentCollector
     extends CollectorAstVisitor<String, VariableDeclaration> {
   @override
-  bool shouldCollect(VariableDeclaration node) {
-    final initializer = node.initializer;
-    if (initializer == null) return false;
-
-    return getConstructorName(initializer) == 'Meta';
-  }
+  bool shouldCollect(VariableDeclaration node) => widgetName(node) != null;
 
   @override
-  String mapNode(VariableDeclaration node) {
-    final initializer = node.initializer!;
+  String mapNode(VariableDeclaration node) => widgetName(node)!;
 
-    // The widget comes from the constructor tear-off passed as the first
-    // positional argument, e.g. `Meta(MyWidget.new)`. Named arguments
-    // (e.g. `argsType`) are skipped.
+  /// The widget of a `Meta` variable, or `null` if [node] is not one or has no
+  /// constructor tear-off, e.g. `Meta(buildCounter)`, which the generator
+  /// rejects as well.
+  ///
+  /// The widget comes from the constructor tear-off passed as the first
+  /// positional argument, e.g. `Meta(MyWidget.new)`. Named arguments
+  /// (e.g. `argsType`) are skipped.
+  String? widgetName(VariableDeclaration node) {
+    final initializer = node.initializer;
+    if (initializer == null || getConstructorName(initializer) != 'Meta') {
+      return null;
+    }
+
     final arguments = switch (initializer) {
       MethodInvocation(:final argumentList) => argumentList,
       InstanceCreationExpression(:final argumentList) => argumentList,
-      _ => throw Exception('No ArgumentList found in ${initializer}'),
+      _ => null,
     };
 
-    final tearOff = arguments.arguments
+    final tearOff = arguments?.arguments
         .where((argument) => argument is! NamedArgument)
         .firstOrNull;
 
@@ -44,9 +48,7 @@ class ComponentCollector
       // prefixed.MyWidget.named
       PropertyAccess(target: final PrefixedIdentifier target) =>
         target.identifier.name,
-      final argument => throw Exception(
-        'No constructor tear-off found in ${argument}',
-      ),
+      _ => null,
     };
   }
 
