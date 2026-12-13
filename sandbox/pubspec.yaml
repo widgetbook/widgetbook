@@ -3,6 +3,8 @@ description: Widgetbook's own "Widgetbook" (i.e. a catalog for widgets built ins
 publish_to: none
 version: 1.0.0+1
 
+resolution: workspace
+
 environment:
   sdk: ^3.11.0
   flutter: ^3.41.0

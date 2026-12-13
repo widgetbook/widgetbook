@@ -11,6 +11,8 @@ screenshots:
   - description: Widgetbook Logo
     path: assets/logo.webp
 
+resolution: workspace
+
 environment:
   sdk: ">=3.10.0 <4.0.0"
 

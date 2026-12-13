@@ -2,6 +2,8 @@ name: shared_ui
 description: Shared UI for the entire company project
 version: 0.0.1
 
+resolution: workspace
+
 environment:
   sdk: ^3.11.0
   flutter: ^3.41.0
