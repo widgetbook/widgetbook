@@ -35,7 +35,8 @@ jobs:
       # Resolve the package on its own, outside of the pub workspace, so that
       # only its own dependency constraints are checked.
       - name: Detach from the Pub Workspace
-        run: sed -i '/^resolution: workspace$/d' pubspec.yaml
+        run: |
+          sed -i '/^resolution: workspace$/d' pubspec.yaml
 
       - name: Check Dependencies Compatibility
         run: dart pub downgrade
