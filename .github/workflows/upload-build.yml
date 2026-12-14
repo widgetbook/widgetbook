@@ -24,7 +24,10 @@ jobs:
           cache: true
 
       - name: Install Melos
-        run: flutter pub global activate melos
+        uses: bluefireteam/melos-action@v3
+        with:
+          melos-version: '8.11.0'
+          run-bootstrap: false
 
       - name: Get packages
         run: melos bootstrap --scope=sandbox --include-dependencies
