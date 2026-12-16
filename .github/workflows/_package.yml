@@ -32,6 +32,12 @@ jobs:
           flutter-version: ${{ inputs.min_flutter_version }}
           cache: true
 
+      # Resolve the package on its own, outside of the pub workspace, so that
+      # only its own dependency constraints are checked.
+      - name: Detach from the Pub Workspace
+        run: |
+          sed -i '/^resolution: workspace$/d' pubspec.yaml
+
       - name: Check Dependencies Compatibility
         run: dart pub downgrade
 
@@ -55,7 +61,9 @@ jobs:
           cache: true
 
       - name: Install Melos
-        run: dart pub global activate melos
+        uses: bluefireteam/melos-action@v3
+        with:
+          run-bootstrap: false
 
       - name: Bootstrap Package
         run: |
@@ -87,7 +95,9 @@ jobs:
           cache: true
 
       - name: Install Melos
-        run: dart pub global activate melos
+        uses: bluefireteam/melos-action@v3
+        with:
+          run-bootstrap: false
 
       - name: Bootstrap Package
         run: |
@@ -117,7 +127,9 @@ jobs:
           cache: true
 
       - name: Install Melos
-        run: flutter pub global activate melos
+        uses: bluefireteam/melos-action@v3
+        with:
+          run-bootstrap: false
 
       - name: Bootstrap Package
         run: |
@@ -166,7 +178,9 @@ jobs:
           cache: true
 
       - name: Install Melos
-        run: dart pub global activate melos
+        uses: bluefireteam/melos-action@v3
+        with:
+          run-bootstrap: false
 
       - name: Bootstrap Package
         run: |

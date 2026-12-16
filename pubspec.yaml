@@ -1,7 +1,40 @@
-name: widgetbook_workspace
+name: widgetbook_monorepo
+publish_to: none
 
 environment:
   sdk: ^3.11.0
 
+workspace:
+  - packages/widgetbook
+  - packages/widgetbook_annotation
+  - packages/widgetbook_cli
+  - packages/widgetbook_generator
+  - packages/widgetbook_test
+  - examples/feature_preview
+  - examples/full_example
+  - examples/knobs_example
+  - examples/monorepo_example/apps/admin_app
+  - examples/monorepo_example/apps/main_app
+  - examples/monorepo_example/packages/shared_ui
+  - examples/monorepo_example/widgetbook
+  - examples/screen_util_example
+  - sandbox
+
 dev_dependencies:
-  melos: ^6.0.0
+  melos: ^8.11.0
+
+melos:
+  repository: https://github.com/widgetbook/widgetbook
+
+  command:
+    version:
+      branch: main
+
+  scripts:
+    test-coverage:
+      run: melos exec --dir-exists=test --flutter -- "flutter test --coverage && genhtml ./coverage/lcov.info --output-directory ./coverage/out"
+      description: Run flutter test with coverage and generates coverage report
+
+    generate:
+      run: melos exec --depends-on="build_runner" -- "dart run build_runner build -d"
+      description: Build all generated files.

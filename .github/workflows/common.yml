@@ -18,11 +18,8 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Enable melos
-        run: dart pub global activate melos
-
-      - name: Get packages 
-        run: melos bootstrap
+      - name: Install Melos
+        uses: bluefireteam/melos-action@v3
 
       - name: Generate Files  
         run: melos generate
