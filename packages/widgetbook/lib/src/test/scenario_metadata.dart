@@ -31,7 +31,7 @@ class ScenarioMetadata {
   File get imageFile => File(baseFilename('png'));
   File get jsonFile => File(baseFilename('json'));
   Directory get directory => Directory(
-    '${outputDir}/${component.name}/${story.name}/',
+    '${outputDir}/${component.fullPath}/${story.name}/',
   );
 
   String get hash {
