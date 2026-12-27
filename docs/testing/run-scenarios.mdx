@@ -194,6 +194,7 @@ Each scenario produces:
 - a JSON metadata file
 
 For example, a `Loading` scenario crossed with a `Dark Mode` definition is written as `build/.widgetbook/Button/Default/Loading • Dark Mode.png`.
+If the component is in a folder, its path comes first, such as `build/.widgetbook/material/Button/Default/Loading • Dark Mode.png`, so components with the same name in different folders keep separate snapshots.
 The metadata includes scenario details, image size, pixel ratio, semantics tree data, and accessibility guideline violations.
 
 If text in these snapshots renders as solid black rectangles, a font family is not
