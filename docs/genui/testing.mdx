@@ -27,7 +27,7 @@ The agent fixes the widget, reruns, and repeats until green.
 No human in the loop until the snapshots are worth looking at.
 
 Accessibility violations never fail the run.
-They are written into `build/.widgetbook/<Component>/<Story>/<Scenario>.json`, so the agent reads them from the metadata rather than the exit code.
+They are written into `build/.widgetbook/<Path>/<Component>/<Story>/<Scenario>.json`, so the agent reads them from the metadata rather than the exit code.
 
 Ask for the scenarios in the same prompt as the widget.
 A catalog widget without scenarios has nothing to self-heal against.
