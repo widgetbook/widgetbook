@@ -1,7 +1,7 @@
 ## Unreleased
 
 - **FIX**: Include the component's path in the location of `testWidgetbook` snapshots, so components with the same name in different folders no longer overwrite each other's snapshots.
-  Snapshots move from `build/.widgetbook/<component>/` to `build/.widgetbook/<path>/<component>/`.
+  Snapshots move from `build/.widgetbook/<component>/` to `build/.widgetbook/<path>/<component>/`. ([#2104](https://github.com/widgetbook/widgetbook/pull/2104) - by [@codewith-usama](https://github.com/codewith-usama))
 
 ## 4.0.0-beta.16
 
