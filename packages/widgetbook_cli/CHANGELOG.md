@@ -1,3 +1,7 @@
+## Unreleased
+
+- **FIX**: Use only the class name of widgets with type parameters or a primary constructor, so `coverage` no longer reports them as uncovered and `init` no longer generates invalid stories for them. ([#2105](https://github.com/widgetbook/widgetbook/pull/2105) - by [@codewith-usama](https://github.com/codewith-usama))
+
 ## 4.0.0-beta.16
 
 - **BREAKING**: Set minimum SDK version to 3.13.0. ([#2068](https://github.com/widgetbook/widgetbook/pull/2068))
